@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <files-path name="danmaku_output" path="output/" />
+    <files-path name="danmaku_logs" path="logs/" />
+    <files-path name="video_output" path="video/" />
+</paths>

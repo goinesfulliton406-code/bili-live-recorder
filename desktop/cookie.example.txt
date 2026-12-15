@@ -1,0 +1,11 @@
+# 可选：B站本地 Cookie 配置文件（默认留空即可无 Cookie 开箱即用）
+#
+# 说明：
+# 1. 不填 Cookie 时，程序会自动获取匿名 buvid3 与 WBI 签名并连接弹幕服务器；
+#    在匿名模式下，B站下发的观众用户名/UID 可能呈脱敏状态（如 "张***" / uid=0），
+#    但不影响弹幕正文、表情图片 URL、SC 与颜色时间轴的压制。
+# 2. 若需记录完整未脱敏用户名/UID，或遇到匿名连接限流，可在此粘贴浏览器 Cookie：
+#    - 在浏览器登录 live.bilibili.com，按 F12 -> 网络(Network) -> 任意请求 -> 请求标头 Cookie
+#    - 复制整行 Cookie 粘贴到下方非注释行（可含或不含 "Cookie:" 前缀）
+#    - 常见关键字段：SESSDATA=...; bili_jct=...; DedeUserID=...; buvid3=...
+# 3. 请勿把包含您个人 SESSDATA 的 cookie.txt 上传或分享给他人。

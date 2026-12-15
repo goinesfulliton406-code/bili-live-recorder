@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle shadow underneath TV frame (safe zone 21..87) -->
+    <path
+        android:pathData="M35,40.5H73A8,8 0 0 1 81,48.5V71.5A8,8 0 0 1 73,79.5H35A8,8 0 0 1 27,71.5V48.5A8,8 0 0 1 35,40.5Z"
+        android:fillColor="#268C143D" />
+    <!-- Antennas -->
+    <path
+        android:pathData="M40.5,29.5L47.5,38.5M67.5,29.5L60.5,38.5"
+        android:strokeWidth="4.4"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round" />
+    <!-- TV body glass tint -->
+    <path
+        android:pathData="M35,38.5H73A8,8 0 0 1 81,46.5V69.5A8,8 0 0 1 73,77.5H35A8,8 0 0 1 27,69.5V46.5A8,8 0 0 1 35,38.5Z"
+        android:fillColor="#26FFFFFF"
+        android:strokeWidth="4.4"
+        android:strokeColor="#FFFFFFFF" />
+    <!-- Danmaku bar 1 -->
+    <path
+        android:pathData="M35.5,47.8H56.5"
+        android:strokeWidth="4.0"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round" />
+    <!-- Live recording dot -->
+    <path
+        android:pathData="M68,47.8m-3.0,0a3.0,3.0 0,1 1,6.0 0a3.0,3.0 0,1 1,-6.0 0"
+        android:fillColor="#FFFFE57F" />
+    <!-- Danmaku bar 2 -->
+    <path
+        android:pathData="M43.5,58.0H71.5"
+        android:strokeWidth="4.0"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round" />
+    <!-- Danmaku bar 3 -->
+    <path
+        android:pathData="M37.5,68.2H61.5"
+        android:strokeWidth="4.0"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round" />
+</vector>

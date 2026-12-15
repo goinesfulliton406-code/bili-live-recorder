@@ -1,0 +1,36 @@
+# OS & Editors
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.iml
+
+# Android build & signing secrets (NEVER commit!)
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/signing/*.jks
+android/signing/*.keystore
+android/signing/*.p12
+android/signing/keystore.properties
+*.apk
+*.aab
+
+# Desktop Python runtime, secrets & outputs (NEVER commit!)
+desktop/.venv/
+desktop/venv/
+desktop/runtime/
+desktop/__pycache__/
+desktop/**/__pycache__/
+desktop/*.pyc
+desktop/.pytest_cache/
+desktop/logs/
+desktop/output/
+desktop/config.json
+desktop/cookie.txt
+
+# Release archives
+*.zip
+*.tar.gz

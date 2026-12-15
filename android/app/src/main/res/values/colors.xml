@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Surface & Background Tiers -->
+    <color name="bg_page">#F5F6F8</color>
+    <color name="bg_surface">#FFFFFF</color>
+    <color name="bg_card">#FFFFFF</color>
+    <color name="bg_surface_2">#F1F2F5</color>
+    <color name="bg_surface_3">#E7E9ED</color>
+
+    <!-- Borders & Dividers -->
+    <color name="border_outline">#D9DCE2</color>
+    <color name="border_subtle">#ECEEF1</color>
+
+    <!-- Text Hierarchy -->
+    <color name="text_primary">#18191C</color>
+    <color name="text_secondary">#5B6068</color>
+    <color name="text_muted">#656B73</color>
+
+    <!-- Brand & Material 3 Roles -->
+    <color name="color_primary">#D23A70</color>
+    <color name="color_on_primary">#FFFFFF</color>
+    <color name="color_primary_container">#FFE4EC</color>
+    <color name="color_on_primary_container">#8C1D45</color>
+    <color name="bili_pink">#FB7299</color>
+    <color name="bili_pink_dark">#D23A70</color>
+    <color name="bili_pink_soft">#FFE4EC</color>
+
+    <color name="color_secondary">#0077A3</color>
+    <color name="color_on_secondary">#FFFFFF</color>
+    <color name="color_secondary_container">#DDF3FC</color>
+    <color name="color_on_secondary_container">#004A66</color>
+    <color name="bili_blue">#00A1D6</color>
+    <color name="bili_blue_soft">#DDF3FC</color>
+
+    <!-- Semantic Status -->
+    <color name="status_live">#0A6E3B</color>
+    <color name="status_live_bg">#E3F6EC</color>
+    <color name="status_rec">#C61D35</color>
+    <color name="status_rec_bg">#FDE6E9</color>
+    <color name="status_warn">#A95A00</color>
+    <color name="status_warn_bg">#FFF1D6</color>
+    <color name="status_amber">#945800</color>
+    <color name="status_amber_bg">#FFF2DA</color>
+    <color name="status_error">#C9302C</color>
+    <color name="status_error_bg">#FDE5E5</color>
+    <color name="status_on_error">#FFFFFF</color>
+
+    <!-- Log Console -->
+    <color name="bg_log_console">#0F1115</color>
+    <color name="log_text_default">#D6D9DE</color>
+    <color name="log_text_time">#6B7280</color>
+    <color name="log_level_info">#5CCBF2</color>
+    <color name="log_level_warn">#FFB648</color>
+    <color name="log_level_error">#FF6B6B</color>
+</resources>

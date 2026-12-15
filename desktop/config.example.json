@@ -1,0 +1,23 @@
+{
+  "rooms": [
+    {
+      "room_id": 1967212929,
+      "uid": 1848752274,
+      "alias": "沐毛Meme",
+      "enabled": true
+    }
+  ],
+  "output_dir": "output",
+  "poll_interval_sec": 20,
+  "live_check_interval_sec": 30,
+  "offline_grace_checks": 2,
+  "heartbeat_interval_sec": 30,
+  "reconnect_initial_delay_sec": 2,
+  "reconnect_max_delay_sec": 60,
+  "record_gifts": true,
+  "record_sc": true,
+  "record_guard_as_gift": true,
+  "cookie": "",
+  "cookie_file": "cookie.txt",
+  "log_level": "INFO"
+}

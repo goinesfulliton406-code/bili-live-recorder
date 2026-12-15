@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- OLED Dark Surface Tiers -->
+    <color name="bg_page">#000000</color>
+    <color name="bg_surface">#0D0E11</color>
+    <color name="bg_card">#0D0E11</color>
+    <color name="bg_surface_2">#16181C</color>
+    <color name="bg_surface_3">#1F2227</color>
+
+    <!-- Borders & Dividers -->
+    <color name="border_outline">#2C3037</color>
+    <color name="border_subtle">#1C1F24</color>
+
+    <!-- Text Hierarchy -->
+    <color name="text_primary">#ECEDEF</color>
+    <color name="text_secondary">#A6ABB3</color>
+    <color name="text_muted">#8F96A1</color>
+
+    <!-- Brand & Material 3 Roles -->
+    <color name="color_primary">#FF8DB0</color>
+    <color name="color_on_primary">#4A0B23</color>
+    <color name="color_primary_container">#3B1427</color>
+    <color name="color_on_primary_container">#FFD1E0</color>
+    <color name="bili_pink">#FB7299</color>
+    <color name="bili_pink_dark">#FF8DB0</color>
+    <color name="bili_pink_soft">#3B1427</color>
+
+    <color name="color_secondary">#5CCBF2</color>
+    <color name="color_on_secondary">#003549</color>
+    <color name="color_secondary_container">#0B2C3A</color>
+    <color name="color_on_secondary_container">#BCEBFB</color>
+    <color name="bili_blue">#5CCBF2</color>
+    <color name="bili_blue_soft">#0B2C3A</color>
+
+    <!-- Semantic Status -->
+    <color name="status_live">#3DDC84</color>
+    <color name="status_live_bg">#0B2417</color>
+    <color name="status_rec">#FF5A6E</color>
+    <color name="status_rec_bg">#32111A</color>
+    <color name="status_warn">#FFB648</color>
+    <color name="status_warn_bg">#2A1F07</color>
+    <color name="status_amber">#FFB648</color>
+    <color name="status_amber_bg">#2A1F07</color>
+    <color name="status_error">#FF6B6B</color>
+    <color name="status_error_bg">#321314</color>
+    <color name="status_on_error">#2A0A0A</color>
+
+    <!-- Log Console -->
+    <color name="bg_log_console">#050607</color>
+</resources>
