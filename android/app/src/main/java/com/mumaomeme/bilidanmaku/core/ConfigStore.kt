@@ -67,6 +67,7 @@ class ConfigStore(private val baseDir: File) {
                 videoQualityQn = obj.optInt("video_quality_qn", 10000),
                 videoWifiOnly = obj.optBoolean("video_wifi_only", true),
                 videoMinFreeMb = obj.optInt("video_min_free_mb", 2048).coerceIn(256, 102400),
+                replayMinutes = obj.optInt("replay_minutes",0).takeIf { it == 3 || it == 5 } ?: 0,
                 videoSplitSizeMb = obj.optInt("video_split_size_mb", 2048).coerceIn(100, 16384),
                 videoPreferAvc = obj.optBoolean("video_prefer_avc", true),
                 videoOutputFormat = normalizeFormat(obj.optString("video_output_format", "flv")),
@@ -119,6 +120,7 @@ class ConfigStore(private val baseDir: File) {
             put("video_quality_qn", config.videoQualityQn)
             put("video_wifi_only", config.videoWifiOnly)
             put("video_min_free_mb", config.videoMinFreeMb.coerceIn(256, 102400))
+            put("replay_minutes",config.replayMinutes)
             put("video_split_size_mb", config.videoSplitSizeMb.coerceIn(100, 16384))
             put("video_prefer_avc", config.videoPreferAvc)
             put("video_output_format", normalizeFormat(config.videoOutputFormat))

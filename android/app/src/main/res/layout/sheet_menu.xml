@@ -38,9 +38,14 @@
             android:textSize="11.5sp" />
     </LinearLayout>
 
-    <LinearLayout
-        android:id="@+id/sheetItemsContainer"
+    <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical" />
+        android:layout_weight="1">
+        <LinearLayout
+            android:id="@+id/sheetItemsContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+    </androidx.core.widget.NestedScrollView>
 </LinearLayout>

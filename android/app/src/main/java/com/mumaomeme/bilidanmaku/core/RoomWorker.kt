@@ -67,8 +67,11 @@ class RoomWorker(
     @Volatile
     var lastError: String = ""
 
-    private val enableDanmaku = appCfg.recordDanmaku && roomCfg.recordDanmaku
+    private val enableDanmaku = (appCfg.recordDanmaku && roomCfg.recordDanmaku) ||
+        (appCfg.replayMinutes > 0 && appCfg.recordVideo && roomCfg.recordVideo)
     private val enableVideo = appCfg.recordVideo && roomCfg.recordVideo
+    private var spanHistory: MutableList<VideoSpan> = mutableListOf()
+    private var xmlHistory: MutableList<File> = mutableListOf()
     private val metadataLock = Any()
     private val cutMutex = Mutex()
     private var broadcastGeneration = 0L
@@ -111,6 +114,50 @@ class RoomWorker(
         activeProbeWakeup.trySend(Unit)
     }
 
+    @Volatile private var lastPublishedXml: File? = null
+    private var videoMarks: XmlSessionWriter? = null
+    private var videoStartMs = 0L
+
+    fun capture(): Boolean {
+        val recorder = videoRecorder ?: return false
+        val writer = activeWriter ?: return false
+        val lease = recorder.ring?.snapshot() ?: return false
+        lease.use {
+            val stem = "回溯_" + realRoomId + "_" + it.endMs
+            val video = FlvToMp4Remuxer.merge(it,videoDir,stem)
+            val xml = File(outputDir,video.nameWithoutExtension+".xml")
+            val ass = File(outputDir,video.nameWithoutExtension+".ass")
+            if (xml.exists() || ass.exists()) {
+                video.delete()
+                error("抓拍文件已存在")
+            }
+            try {
+                writer.exportReplay(it.startMs,it.endMs,xml)
+                val sliced = DanmakuXmlReader.parse(xml)
+                XmlToAssConverter.writeAssFile(ass,XmlToAssConverter.convert(sliced).assContent)
+            } catch (e: Exception) {
+                video.delete(); ass.delete(); PocketSession.delete(xml)
+                throw e
+            }
+            onXmlPublished?.invoke(xml)
+            onVideoSegmentPublished?.invoke(video)
+        }
+        return true
+    }
+
+    fun bookmark(now: Long): Boolean? = synchronized(metadataLock) {
+        val status = activeBroadcastMeta ?: return null
+        if (!isRecording) return null
+        val writer = activeWriter ?: if (!enableDanmaku && videoRecorder?.isActivelyRecording == true) {
+            videoMarks ?: XmlSessionWriter.openOrResume(outputDir, status.roomId, status.uid, status.userName,
+                status.title, status.area, status.parentArea, broadcastStartedAtMs, logger = logger).also {
+                if (it.meta.marks.isEmpty()) it.meta.recordStartTimeMs = videoStartMs
+                videoMarks = it
+            }
+        } else return null
+        writer.bookmark(now)
+    }
+
     fun activeSessionSnapshot(): ActiveSessionInfo? {
         val status = activeBroadcastMeta ?: return null
         val w = activeWriter
@@ -133,6 +180,7 @@ class RoomWorker(
             stagingFileBytes = w?.stagingFileBytes() ?: 0L,
             danmakuEnabled = enableDanmaku,
             videoEnabled = enableVideo,
+            replayMinutes = if (enableVideo) appCfg.replayMinutes else 0,
             videoRecording = video?.isActivelyRecording == true,
             videoStateText = video?.stateText.orEmpty(),
             videoBytesWritten = video?.totalBytesWritten ?: 0L,
@@ -211,6 +259,10 @@ class RoomWorker(
                 var xmlFile: File? = null
                 var xmlError = ""
                 val cutTime = videoResult?.cutWallClockMs ?: System.currentTimeMillis()
+                if (!enableDanmaku && videoResult?.file != null) synchronized(metadataLock) {
+                    videoStartMs = cutTime
+                    videoMarks?.splitSegment(cutTime)?.let { onXmlPublished?.invoke(it) }
+                }
                 val writer = target.writer
                 if (wantDanmaku) {
                     if (writer == null) {
@@ -225,6 +277,7 @@ class RoomWorker(
                             if (!isStillActive) throw IOException("本场弹幕轨道已停止或暂停")
                             val produced = if (mode == CutMode.DANMAKU_SNAPSHOT) writer.exportSnapshot(cutTime)
                             else writer.splitSegment(cutTime, partitionByEventTime = mode == CutMode.BOTH_SYNC)
+                            xmlHistory.add(produced)
                             xmlFile = produced
                             onXmlPublished?.invoke(produced)
                         } catch (err: Exception) {
@@ -382,15 +435,26 @@ class RoomWorker(
         onReliableStatus(status)
         val broadcastStop = CompletableDeferred<RoomStatus?>()
         val statusWakeup = Channel<Boolean>(Channel.CONFLATED)
+        val spans = java.util.concurrent.CopyOnWriteArrayList<VideoSpan>()
+        val publishedXmls = java.util.concurrent.CopyOnWriteArrayList<File>()
+        spanHistory = spans
+        xmlHistory = publishedXmls
         val recorder = if (enableVideo) LiveVideoRecorder(
             videoDir, api, appCfg, logger, isUnmeteredWifi, freeBytesProvider, videoWakeup, onStateChanged,
             enqueueRemux = enqueueVideoRemux,
             onSegmentPublished = onVideoSegmentPublished,
-        ) else null
+        ).also { video ->
+            video.onSpan = { span ->
+                spans.add(span)
+                runCatching { activeWriter?.recordSpan(span) }.onFailure { logger.warn("RoomWorker","视频时间轴写入失败") }
+            }
+        } else null
         synchronized(metadataLock) {
             broadcastGeneration++
             lastError = ""
             broadcastStartedAtMs = startedAt
+            lastPublishedXml = null
+            videoStartMs = System.currentTimeMillis()
             videoRecorder = recorder
             activeBroadcastMeta = status
             isRecording = true
@@ -447,6 +511,15 @@ class RoomWorker(
                 activeBroadcastMeta = null
                 videoRecorder = null
             }
+            val marks = synchronized(metadataLock) { videoMarks.also { videoMarks = null } }
+            marks?.finalizeSession()?.let { onXmlPublished?.invoke(it) }
+            lastPublishedXml?.let { publishedXmls.add(it) }
+            for (file in publishedXmls) runCatching { PocketSession.attach(file,spans) }
+                .onFailure { logger.warn("RoomWorker","更新时间轴失败") }
+            lastPublishedXml?.let { xml ->
+                runCatching { PocketSession.refreshVideo(xml) }
+                    .onFailure { logger.warn("RoomWorker", "场次文件关联失败：${it.message}") }
+            }
             statusWakeup.close()
             onStateChanged()
         }
@@ -486,7 +559,10 @@ class RoomWorker(
                 } else if (!writer.isBroadcastStartProvisional) {
                     activeBroadcastMeta = current.copy(liveStartTimeMs = writer.broadcastStartMs)
                 }
-                if (isRecording) activeWriter = writer
+                if (isRecording) {
+                    activeWriter = writer
+                    for (span in writer.meta.spans) if (span !in spanHistory) spanHistory.add(span)
+                }
             }
             onStateChanged()
             logger.info("RoomWorker", "Started XML room=${status.roomId} (${status.userName}) provisional=${writer.isBroadcastStartProvisional}")
@@ -496,6 +572,7 @@ class RoomWorker(
             isConnected = false
             runCatching {
                 val out = writer.finalizeSession(System.currentTimeMillis())
+                lastPublishedXml = out
                 onXmlPublished?.invoke(out)
                 logger.info(
                     "RoomWorker",
@@ -542,7 +619,8 @@ class RoomWorker(
             val current = activeBroadcastMeta ?: previous
             val writer = activeWriter
             runCatching {
-                writer?.updateMetadata(status.title, status.area, status.parentArea, status.userName)
+                writer?.updateMetadata(status.title.ifBlank { null }, status.area.ifBlank { null }, status.parentArea.ifBlank { null }, status.userName,
+                    chapterMs = if (status.liveStatus==1) System.currentTimeMillis() else null)
             }.onFailure { logger.error("RoomWorker", "Failed to update XML metadata room=$roomId", it) }
             val authoritative = status.liveStartTimeMs?.takeIf { it > 1_000_000_000_000L }
             val knownStart = current.liveStartTimeMs
@@ -709,8 +787,8 @@ class RoomWorker(
                 is ParsedEvent.RoomChange -> {
                     retryDanmakuStorage {
                         synchronized(metadataLock) {
-                            writer.updateMetadata(roomTitle = ev.title, area = ev.area, parentArea = ev.parentArea)
-                            activeBroadcastMeta = activeBroadcastMeta?.copy(title = ev.title, area = ev.area, parentArea = ev.parentArea)
+                            writer.updateMetadata(roomTitle = ev.title.ifBlank { null }, area = ev.area.ifBlank { null }, parentArea = ev.parentArea.ifBlank { null }, chapterMs = System.currentTimeMillis())
+                            activeBroadcastMeta = activeBroadcastMeta?.copy(title = writer.meta.roomTitle, area = writer.meta.area, parentArea = writer.meta.parentArea)
                         }
                     }
                     onStateChanged()

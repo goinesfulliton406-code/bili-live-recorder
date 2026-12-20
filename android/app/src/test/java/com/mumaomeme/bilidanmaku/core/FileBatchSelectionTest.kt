@@ -72,7 +72,7 @@ class FileBatchSelectionTest {
     fun selectionSummaryFormatsEmptySingleTypeAndCrossTab() {
         val fmt: (Long) -> String = { "${it / 1024}KB" }
         assertEquals(
-            "点击卡片勾选，可跨标签选视频与弹幕",
+            "已选 0 项 · 0KB",
             FileBatchHelper.formatSelectionSummary(emptyList(), fmt),
         )
         assertEquals(
@@ -80,7 +80,7 @@ class FileBatchSelectionTest {
             FileBatchHelper.formatSelectionSummary(listOf(xml("a.xml", 1024L), xml("b.xml", 2048L)), fmt),
         )
         assertEquals(
-            "已选 2 项（1 视频 · 1 弹幕）· 5KB",
+            "已选 2 项 · 5KB",
             FileBatchHelper.formatSelectionSummary(listOf(mp4("v.mp4", 4096L), xml("a.xml", 1024L)), fmt),
         )
     }

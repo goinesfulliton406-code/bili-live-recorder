@@ -778,6 +778,44 @@ class RecorderCoreTest {
     }
 
     @Test
+    fun pocketClipAlignsIdrAndRebasesEditList() {
+        val dir = tempFolder.newFolder()
+        val flv = File(dir, "a.flv")
+        val base = 123456L
+        val idr = nalSample(0x65, 7)
+        flv.writeBytes(syntheticFlvHeader() + videoTag(base, 0, 0, avcConfig(), true) +
+            flvTag(8, base, hex("af001210")) + flvTag(8, base, hex("af012110")) +
+            videoTag(base, 1, 40, idr, true) + videoTag(base + 40, 1, 40, nalSample(0x41, 3), false) +
+            videoTag(base + 80, 1, 40, idr, true) + flvTag(8, base + 125, hex("af012110")) +
+            videoTag(base + 120, 1, 40, nalSample(0x41, 3), false) +
+            videoTag(base + 160, 1, 40, idr, true))
+        val cut = FlvToMp4Remuxer.clip(flv, dir, 165, 190)
+        assertEquals(120L, cut.startMs)
+        val data = cut.file.readBytes()
+        val (_, mdat, moov) = mp4Atoms(data)
+        assertArrayEquals(idr, data.copyOfRange(mdat.payload, mdat.payload + idr.size))
+        val tracks = mp4Atoms(data, moov).filter { it.type == "trak" }
+        assertEquals(2, tracks.size)
+        val edit = mp4Atoms(data, mp4Atoms(data, tracks.first()).single { it.type == "edts" }).single()
+        assertEquals(70L, ByteBuffer.wrap(data, edit.payload + 8, 8).long)
+        assertEquals(40L, ByteBuffer.wrap(data, edit.payload + 16, 8).long)
+        val audio = mp4Atoms(data, mp4Atoms(data, tracks.last()).single { it.type == "edts" }).single()
+        assertEquals(5L, ByteBuffer.wrap(data, audio.payload + 8, 8).long)
+        assertEquals(listOf(0, 1, 1), atomInts(data, sampleTable(data, tracks[0]).single { it.type == "stss" }))
+        assertTrue(runCatching { FlvToMp4Remuxer.clip(flv, dir, 1000, 1100) }.isFailure)
+    }
+
+    @Test
+    fun pocketClipRejectsNonIdrFlaggedAsKeyframe() {
+        val dir = tempFolder.newFolder()
+        val file = File(dir, "false-sync.flv")
+        file.writeBytes(syntheticFlvHeader() + videoTag(0, 0, 0, avcConfig(), true) +
+            videoTag(0, 1, 0, nalSample(0x41, 4), true))
+        assertTrue(runCatching { FlvToMp4Remuxer.clip(file, dir, 0, 30) }.isFailure)
+        assertEquals(listOf(file), dir.listFiles()!!.toList())
+    }
+
+    @Test
     fun flvToMp4RemuxerHandlesAvcBFramesAacAndNormalizesTimestamps() {
         val dir = tempFolder.newFolder()
         val flv = File(dir, "anchor_42_20261205-190001_title_p01.flv")

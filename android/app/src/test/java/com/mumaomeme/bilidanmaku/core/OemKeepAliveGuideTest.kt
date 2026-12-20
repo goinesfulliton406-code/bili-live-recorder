@@ -227,9 +227,9 @@ class OemKeepAliveGuideTest {
 
     @Test
     fun formatSettingsVersionFooter_formatsCleanly() {
-        assertEquals("v1.6.0 · 修改即时保存 · 录制中修改将提示重启", OemKeepAliveGuide.formatSettingsVersionFooter("1.6.0"))
-        assertEquals("v1.6.0 · 修改即时保存 · 录制中修改将提示重启", OemKeepAliveGuide.formatSettingsVersionFooter(" v1.6.0 "))
-        assertEquals("修改即时保存 · 录制中修改将提示重启", OemKeepAliveGuide.formatSettingsVersionFooter(""))
-        assertEquals("修改即时保存 · 录制中修改将提示重启", OemKeepAliveGuide.formatSettingsVersionFooter(null))
+        assertEquals("v1.6.0", OemKeepAliveGuide.formatSettingsVersionFooter("1.6.0"))
+        assertEquals("v1.6.0", OemKeepAliveGuide.formatSettingsVersionFooter(" v1.6.0 "))
+        assertEquals("", OemKeepAliveGuide.formatSettingsVersionFooter(""))
+        assertEquals("", OemKeepAliveGuide.formatSettingsVersionFooter(null))
     }
 }

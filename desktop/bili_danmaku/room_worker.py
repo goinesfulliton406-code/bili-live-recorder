@@ -300,10 +300,11 @@ class RoomWorker:
             return None, offline_strikes, False, None
 
         writer.update_metadata(
-            room_title=status.title,
-            area=status.area,
-            parent_area=status.parent_area,
+            room_title=status.title or None,
+            area=status.area or None,
+            parent_area=status.parent_area or None,
             user_name=status.user_name,
+            chapter=status.live_status == 1,
         )
 
         if status.live_status != 1:
@@ -550,7 +551,7 @@ class RoomWorker:
         if isinstance(ev, (DanmakuEvent, SuperChatEvent, GiftEvent)):
             writer.write_event(ev)
         elif isinstance(ev, RoomChangeEvent):
-            writer.update_metadata(room_title=ev.title, area=ev.area, parent_area=ev.parent_area)
+            writer.update_metadata(room_title=ev.title or None, area=ev.area or None, parent_area=ev.parent_area or None, chapter=True)
         elif isinstance(ev, StreamStateEvent):
             if not ev.is_live:
                 LOGGER.info("Received PREPARING event for room %s; scheduling fast offline check", writer.meta.room_id)

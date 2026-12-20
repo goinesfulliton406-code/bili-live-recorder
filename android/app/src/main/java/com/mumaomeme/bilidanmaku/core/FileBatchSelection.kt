@@ -80,15 +80,8 @@ object FileBatchHelper {
         entries: Collection<BatchFileEntry>,
         formatSize: (Long) -> String,
     ): String {
-        if (entries.isEmpty()) return "点击卡片勾选，可跨标签选视频与弹幕"
         val totalBytes = entries.sumOf { it.sizeBytes.coerceAtLeast(0L) }
-        val videoCount = entries.count { it.isVideo }
-        val xmlCount = entries.size - videoCount
-        return if (videoCount > 0 && xmlCount > 0) {
-            "已选 ${entries.size} 项（$videoCount 视频 · $xmlCount 弹幕）· ${formatSize(totalBytes)}"
-        } else {
-            "已选 ${entries.size} 项 · ${formatSize(totalBytes)}"
-        }
+        return "已选 ${entries.size} 项 · ${formatSize(totalBytes)}"
     }
 
     fun formatBatchExportResult(

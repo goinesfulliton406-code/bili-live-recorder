@@ -1,0 +1,68 @@
+<resources>
+    <style name="Widget.Bili.Capsule" parent="Widget.Material3.Button">
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:minHeight">0dp</item>
+        <item name="android:paddingHorizontal">8dp</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="cornerRadius">24dp</item>
+        <item name="iconGravity">textStart</item>
+        <item name="iconSize">17dp</item>
+        <item name="iconPadding">6dp</item>
+    </style>
+
+    <style name="Widget.Bili.RecordAction" parent="Widget.Bili.Capsule">
+        <item name="android:textSize">13sp</item>
+        <item name="cornerRadius">14dp</item>
+    </style>
+
+    <style name="Widget.Bili.Soft" parent="Widget.Bili.Capsule">
+        <item name="backgroundTint">@color/bg_surface_2</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="iconTint">@color/text_secondary</item>
+    </style>
+
+    <style name="Widget.Bili.QuickTool" parent="Widget.Bili.Soft">
+        <item name="cornerRadius">19dp</item>
+        <item name="android:textSize">13sp</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="strokeColor">@color/border_outline</item>
+        <item name="iconTint">@color/color_primary</item>
+    </style>
+
+    <style name="Widget.Bili.SheetTitle" parent="Widget.AppCompat.TextView">
+        <item name="android:textSize">18sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/text_primary</item>
+    </style>
+
+    <style name="Widget.Bili.Badge" parent="Widget.AppCompat.TextView">
+        <item name="android:textSize">12sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/color_on_primary_container</item>
+        <item name="android:background">@drawable/bg_pill_rounded</item>
+        <item name="android:backgroundTint">@color/color_primary_container</item>
+        <item name="android:paddingHorizontal">10dp</item>
+        <item name="android:paddingVertical">5dp</item>
+    </style>
+
+    <style name="Widget.Bili.Field" parent="Widget.Material3.TextInputLayout.OutlinedBox">
+        <item name="boxCornerRadiusTopStart">16dp</item>
+        <item name="boxCornerRadiusTopEnd">16dp</item>
+        <item name="boxCornerRadiusBottomStart">16dp</item>
+        <item name="boxCornerRadiusBottomEnd">16dp</item>
+        <item name="boxStrokeWidthFocused">1.5dp</item>
+    </style>
+
+    <style name="Widget.Bili.Filter" parent="Widget.Bili.TrackChip">
+        <item name="chipCornerRadius">18dp</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:minWidth">56dp</item>
+        <item name="android:gravity">center</item>
+        <item name="chipStartPadding">6dp</item>
+        <item name="chipEndPadding">6dp</item>
+    </style>
+
+</resources>

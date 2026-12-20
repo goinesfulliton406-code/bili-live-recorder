@@ -12,17 +12,23 @@ val keystoreProps = Properties().apply {
     }
 }
 
+// Opt in to Android framework tests without requiring a system image for ordinary offline builds.
+val api31Tests = providers.gradleProperty("api31Tests").isPresent
+
 android {
+    if (api31Tests) sourceSets["test"].java.srcDir("src/api31Test/java")
     namespace = "com.mumaomeme.bilidanmaku"
     compileSdk = 35
     buildToolsVersion = "35.0.0"
+
+    buildFeatures { buildConfig = true }
 
     defaultConfig {
         applicationId = "com.mumaomeme.bilidanmaku"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "1.6.3"
+        versionCode = 20
+        versionName = "2.0.1"
     }
 
     signingConfigs {
@@ -65,7 +71,12 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = api31Tests
         unitTests.all {
+            if (api31Tests) {
+                it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+                it.maxHeapSize = "2048m"
+            }
             it.systemProperty("bili.live.smoke", System.getProperty("bili.live.smoke", "false"))
             it.systemProperty("bili.smoke.out", System.getProperty("bili.smoke.out", ""))
             val proxyHost = System.getProperty("https.proxyHost")
@@ -99,6 +110,7 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.9.2")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
 
+    if (api31Tests) testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")

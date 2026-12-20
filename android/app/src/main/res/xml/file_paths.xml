@@ -3,4 +3,6 @@
     <files-path name="danmaku_output" path="output/" />
     <files-path name="danmaku_logs" path="logs/" />
     <files-path name="video_output" path="video/" />
+    <cache-path name="danmaku_ass" path="ass/" />
+    <cache-path name="pocket" path="pocket/" />
 </paths>

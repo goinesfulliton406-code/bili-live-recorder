@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/bg_page" android:fillViewport="true" android:fitsSystemWindows="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:gravity="center_horizontal" android:padding="22dp">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/pocket_relay_title" android:textSize="25sp" android:textStyle="bold"
+            android:textColor="@color/text_primary" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:id="@+id/shareScope" android:layout_marginTop="8dp" android:text="电脑打开「连接手机」，将二维码对准下方扫描框。仅连接可信电脑，配对后可只读浏览全部录播与片段。"
+            android:textColor="@color/text_secondary" android:lineSpacingExtra="4dp" />
+        <com.google.android.material.card.MaterialCardView android:id="@+id/scanFrame"
+            android:layout_width="264dp" android:layout_height="264dp" android:layout_marginTop="20dp"
+            app:cardCornerRadius="26dp" app:strokeColor="@color/bili_pink" app:strokeWidth="3dp"
+            app:cardBackgroundColor="@color/bg_surface_2">
+            <TextureView android:id="@+id/scanPreview" android:layout_width="match_parent" android:layout_height="match_parent"/>
+        </com.google.android.material.card.MaterialCardView>
+        <Button android:id="@+id/scanLight" style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="10dp"
+            android:text="打开手电筒" android:enabled="false" />
+        <com.google.android.material.card.MaterialCardView android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginVertical="12dp"
+            app:cardCornerRadius="18dp" app:cardElevation="0dp" app:strokeColor="@color/border_subtle"
+            app:cardBackgroundColor="@color/bg_card">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:padding="16dp">
+                <TextView android:id="@+id/relayDetail" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:textColor="@color/text_primary" android:textStyle="bold" android:textSize="16sp" />
+                <LinearLayout android:id="@+id/manualForm" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="vertical" android:visibility="gone">
+                    <EditText android:id="@+id/computerAddress" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:hint="电脑地址，如 192.168.1.2:50520" android:inputType="textUri" android:maxLines="1" android:textSize="15sp" />
+                    <EditText android:id="@+id/computerCode" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:hint="6 位配对码" android:inputType="number" android:maxLength="6" android:saveEnabled="false" />
+                </LinearLayout>
+                <Button android:id="@+id/connectAction" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp" android:text="连接电脑" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+        <Button android:id="@+id/changeMode" style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:text="手动输入电脑地址与 6 位码" />
+        <Button android:id="@+id/closeScan" style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="返回" />
+    </LinearLayout>
+</ScrollView>

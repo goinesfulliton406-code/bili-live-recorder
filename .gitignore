@@ -28,6 +28,7 @@ desktop/*.pyc
 desktop/.pytest_cache/
 desktop/logs/
 desktop/output/
+desktop/.emote_cache/
 desktop/config.json
 desktop/cookie.txt
 

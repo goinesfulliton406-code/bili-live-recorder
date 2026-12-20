@@ -1,0 +1,24 @@
+<resources>
+    <string name="pocket_search_title">搜弹幕</string>
+    <string name="pocket_relay_title">扫码连电脑</string>
+    <string name="pocket_tap_to_clip">点按切片</string>
+    <string name="pocket_close">关闭</string>
+    <string name="pocket_search_hint">关键词或观众名</string>
+    <string name="pocket_search_button">搜索</string>
+    <string name="pocket_all">全部</string>
+    <string name="pocket_body">正文</string>
+    <string name="pocket_viewer">观众</string>
+    <string name="pocket_super_chat">SC</string>
+    <string name="pocket_clip_title">无损切片</string>
+    <string name="pocket_manual_label">手动标签 · 同步至空降评论与场次</string>
+    <string name="pocket_start">开始（秒）</string>
+    <string name="pocket_end">结束（秒）</string>
+    <string name="pocket_vector">矢量图片表情</string>
+    <string name="pocket_cancel">取消</string>
+    <string name="pocket_generate">生成切片包</string>
+    <string name="pocket_recap_title">本场弹幕战报</string>
+    <string name="pocket_recap_image">本场弹幕战报长图</string>
+    <string name="pocket_share">分享给好友</string>
+    <string name="pocket_save">存到相册</string>
+    <string name="pocket_seconds">%1$s 秒</string>
+</resources>

@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="wrap_content">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:paddingHorizontal="16dp" android:paddingBottom="20dp">
+        <View android:layout_width="36dp" android:layout_height="4dp"
+            android:layout_gravity="center" android:layout_marginVertical="12dp" android:background="@drawable/bg_sheet_handle" />
+        <TextView android:id="@+id/sheetHeading" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginBottom="14dp" android:text="录制参数" android:textSize="20sp"
+            android:textStyle="bold" android:textColor="@color/text_primary" />
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/swQuickDanmaku" android:layout_width="match_parent" android:layout_height="52dp"
+            android:text="弹幕 XML" android:textColor="@color/text_primary" />
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/swQuickVideo" android:layout_width="match_parent" android:layout_height="52dp"
+            android:text="直播视频" android:textColor="@color/text_primary" />
+        <LinearLayout android:id="@+id/layoutVideoFormatRow" android:orientation="vertical"
+            android:layout_width="match_parent" android:layout_height="wrap_content">
+            <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/segReplay"
+                android:layout_width="match_parent" android:layout_height="44dp" android:layout_marginVertical="10dp"
+                app:singleSelection="true" app:selectionRequired="true">
+                <com.google.android.material.button.MaterialButton android:id="@+id/btnFull"
+                    style="@style/Widget.Bili.SegmentedButton" android:layout_width="0dp"
+                    android:layout_height="match_parent" android:layout_weight="1" android:text="全量" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/btnReplay3"
+                    style="@style/Widget.Bili.SegmentedButton" android:layout_width="0dp"
+                    android:layout_height="match_parent" android:layout_weight="1" android:text="回溯 3 分" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/btnReplay5"
+                    style="@style/Widget.Bili.SegmentedButton" android:layout_width="0dp"
+                    android:layout_height="match_parent" android:layout_weight="1" android:text="回溯 5 分" />
+            </com.google.android.material.button.MaterialButtonToggleGroup>
+            <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/segQuickFormat"
+                android:layout_width="match_parent" android:layout_height="44dp"
+                app:selectionRequired="true" app:singleSelection="true">
+                <com.google.android.material.button.MaterialButton android:id="@+id/btnQuickFmtFlv"
+                    style="@style/Widget.Bili.SegmentedButton" android:layout_width="0dp"
+                    android:layout_height="match_parent" android:layout_weight="1" android:text="FLV" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/btnQuickFmtMp4"
+                    style="@style/Widget.Bili.SegmentedButton" android:layout_width="0dp"
+                    android:layout_height="match_parent" android:layout_weight="1" android:text="MP4" />
+            </com.google.android.material.button.MaterialButtonToggleGroup>
+            <com.google.android.material.button.MaterialButton android:id="@+id/btnQuickQuality"
+                style="@style/Widget.Material3.Button.TonalButton" android:layout_width="match_parent"
+                android:layout_height="52dp" android:layout_marginTop="8dp"
+                app:icon="@drawable/ic_chevron_down" app:iconGravity="textEnd" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/btnUnlockQuality"
+                style="@style/Widget.Material3.Button.TextButton" android:layout_width="match_parent"
+                android:layout_height="48dp" android:text="登录解锁原画" android:visibility="gone"
+                app:icon="@drawable/ic_chevron_right" app:iconGravity="textEnd" />
+        </LinearLayout>
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

@@ -19,7 +19,7 @@ class UiPreferences(context: Context) {
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    fun getThemeMode(): ThemeMode = ThemeMode.fromKey(prefs.getString(KEY_THEME_MODE, ThemeMode.SYSTEM.key))
+    fun getThemeMode(): ThemeMode = ThemeMode.fromKey(prefs.all[KEY_THEME_MODE] as? String)
 
     fun setThemeMode(mode: ThemeMode) {
         prefs.edit().putString(KEY_THEME_MODE, mode.key).apply()
@@ -30,7 +30,7 @@ class UiPreferences(context: Context) {
         AppCompatDelegate.setDefaultNightMode(getThemeMode().nightMode)
     }
 
-    fun isOemStartupConfirmed(): Boolean = prefs.getBoolean(KEY_OEM_STARTUP_CONFIRMED, false)
+    fun isOemStartupConfirmed(): Boolean = prefs.all[KEY_OEM_STARTUP_CONFIRMED] == true
 
     fun setOemStartupConfirmed(confirmed: Boolean) {
         prefs.edit().putBoolean(KEY_OEM_STARTUP_CONFIRMED, confirmed).apply()

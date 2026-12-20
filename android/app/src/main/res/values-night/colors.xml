@@ -47,4 +47,10 @@
 
     <!-- Log Console -->
     <color name="bg_log_console">#050607</color>
+    <color name="bookmark_accent">#65D2FF</color>
+    <color name="chapter_accent">#CEB5FA</color>
+    <color name="curve_bar">#64FF8DB0</color>
+    <color name="curve_halo">#335CCBF2</color>
+    <color name="curve_sc">#FFC266</color>
+    <color name="curve_gap">#729BA6B5</color>
 </resources>

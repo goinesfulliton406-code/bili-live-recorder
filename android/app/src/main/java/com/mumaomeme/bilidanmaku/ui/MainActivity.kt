@@ -5,9 +5,7 @@ import android.annotation.SuppressLint
 import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
@@ -59,18 +57,21 @@ import com.mumaomeme.bilidanmaku.BiliDanmakuApp
 import com.mumaomeme.bilidanmaku.R
 import com.mumaomeme.bilidanmaku.core.ActiveSessionInfo
 import com.mumaomeme.bilidanmaku.core.AppConfig
+import com.mumaomeme.bilidanmaku.core.AssConvertResult
 import com.mumaomeme.bilidanmaku.core.BatchFileEntry
 import com.mumaomeme.bilidanmaku.core.BiliApiClient
 import com.mumaomeme.bilidanmaku.core.ConfigStore
 import com.mumaomeme.bilidanmaku.core.CutMode
 import com.mumaomeme.bilidanmaku.core.CutResult
 import com.mumaomeme.bilidanmaku.core.CutStatus
+import com.mumaomeme.bilidanmaku.core.DanmakuDocument
 import com.mumaomeme.bilidanmaku.core.DiagnosticLogRedactor
 import com.mumaomeme.bilidanmaku.core.DiagnosticTapCounter
 import com.mumaomeme.bilidanmaku.core.EngineSnapshot
 import com.mumaomeme.bilidanmaku.core.FileBatchHelper
 import com.mumaomeme.bilidanmaku.core.FileBatchKind
 import com.mumaomeme.bilidanmaku.core.FileBatchState
+import com.mumaomeme.bilidanmaku.core.HighlightMoment
 import com.mumaomeme.bilidanmaku.core.OemKeepAliveGuide
 import com.mumaomeme.bilidanmaku.core.OemKeepAliveProfile
 import com.mumaomeme.bilidanmaku.core.QrGenerateResult
@@ -80,6 +81,7 @@ import com.mumaomeme.bilidanmaku.core.RecorderEngine
 import com.mumaomeme.bilidanmaku.core.RoomConfig
 import com.mumaomeme.bilidanmaku.core.RoomLiveSnapshot
 import com.mumaomeme.bilidanmaku.core.videoQualityName
+import com.mumaomeme.bilidanmaku.service.LanConnectService
 import com.mumaomeme.bilidanmaku.service.KeepAliveAlarmReceiver
 import com.mumaomeme.bilidanmaku.service.RecorderForegroundService
 import kotlinx.coroutines.CancellationException
@@ -165,6 +167,7 @@ class MainActivity : AppCompatActivity() {
     private val versionTapCounter = DiagnosticTapCounter(requiredTaps = 5, resetWindowMs = 2_500L)
     private var versionTapToast: Toast? = null
     private var diagnosticLogsDialog: BottomSheetDialog? = null
+    private var diagCrash: String? = null
     private var diagTvLogs: TextView? = null
     private var diagSvLogs: NestedScrollView? = null
     private var diagSwAutoScroll: MaterialSwitch? = null
@@ -172,6 +175,28 @@ class MainActivity : AppCompatActivity() {
     private val confirmationDialogs = mutableSetOf<BottomSheetDialog>()
     private val oemProfile: OemKeepAliveProfile by lazy {
         OemKeepAliveGuide.detectProfile(Build.MANUFACTURER, Build.BRAND)
+    }
+
+    private var pendingPocketSave: List<File>? = null
+    private val pocketPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val files = pendingPocketSave
+        pendingPocketSave = null
+        if (granted && files != null) savePocketFiles(files) else showSnackbar("未获得保存权限，可直接分享")
+    }
+
+    private fun savePocketFiles(files: List<File>) {
+        if (needsLegacyStoragePermission()) {
+            pendingPocketSave = files
+            pocketPermission.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            return
+        }
+        lifecycleScope.launch {
+            val message = withContext(Dispatchers.IO) {
+                runCatching { MediaExportHelper.savePocket(this@MainActivity, files) }
+                    .getOrElse { "导出失败：${it.message}" }
+            }
+            android.widget.Toast.makeText(this@MainActivity, message, android.widget.Toast.LENGTH_LONG).show()
+        }
     }
 
     private val legacyStorageLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -185,6 +210,10 @@ class MainActivity : AppCompatActivity() {
         updateFileSelectionUi()
         if (!granted) {
             request.qr?.delete()
+            request.assFile?.let {
+                it.delete()
+                it.parentFile?.delete()
+            }
             showSnackbar("需要存储权限才能保存到系统目录")
             return@registerForActivityResult
         }
@@ -192,6 +221,7 @@ class MainActivity : AppCompatActivity() {
             LegacyStorageRequests.Kind.EXPORT -> request.entries.singleOrNull()?.let(appInstance::exportOneRecording)
             LegacyStorageRequests.Kind.BATCH_EXPORT -> startFileBatch(FileBatchKind.EXPORT, request.entries)
             LegacyStorageRequests.Kind.SAVE_QR -> appInstance.saveQrToGallery(stagedQr = request.qr)
+            LegacyStorageRequests.Kind.EXPORT_ASS -> request.assFile?.let(appInstance::exportStagedAss)
         }
     }
 
@@ -212,13 +242,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     // Root & Navigation Views
+    private val accountSheet by lazy { SheetHelper.pocket(this, R.layout.sheet_account) }
+    private val keepAliveSheet by lazy { SheetHelper.pocket(this, R.layout.sheet_keep_alive) }
+    private val paramsSheet by lazy { SheetHelper.pocket(this, R.layout.sheet_record_params) }
+    private var searchableFiles = emptyList<File>()
+    private lateinit var btnConnect: MaterialButton
+    private lateinit var btnParams: MaterialButton
+    private lateinit var segReplay: MaterialButtonToggleGroup
     private lateinit var coordinatorRoot: View
-    private lateinit var layoutTopStatusPill: View
     private lateinit var vTopStatusDot: View
-    private lateinit var tvTopStatusPill: TextView
     private lateinit var tabOverview: NestedScrollView
-    private lateinit var tabFiles: NestedScrollView
-    private lateinit var tabAccount: NestedScrollView
+    private lateinit var tabFiles: LinearLayout
     private lateinit var tabSettings: NestedScrollView
     private lateinit var divBottomNav: View
     private lateinit var bottomNav: BottomNavigationView
@@ -259,44 +293,30 @@ class MainActivity : AppCompatActivity() {
     // Overview — Hero Console Views
     private lateinit var vHeroDot: View
     private lateinit var tvHeroState: TextView
-    private lateinit var tvHeroSub: TextView
     private lateinit var tvHeroTimer: TextView
     private lateinit var tvCountDanmaku: TextView
     private lateinit var tvCountSc: TextView
     private lateinit var tvCountGift: TextView
     private lateinit var tvCountVideo: TextView
     private lateinit var tvCountVideoLabel: TextView
-    private lateinit var tvPresetRunHint: TextView
-    private lateinit var cardPresetDanmaku: View
-    private lateinit var tileIconDanmaku: View
-    private lateinit var ivPresetDanmaku: ImageView
     private lateinit var swQuickDanmaku: MaterialSwitch
-    private lateinit var cardPresetVideo: View
-    private lateinit var tileIconVideo: View
-    private lateinit var ivPresetVideo: ImageView
-    private lateinit var tvQuickVideoSub: TextView
     private lateinit var swQuickVideo: MaterialSwitch
     private lateinit var layoutVideoFormatRow: View
     private lateinit var segQuickFormat: MaterialButtonToggleGroup
     private lateinit var btnQuickQuality: MaterialButton
-    private lateinit var tvPresetHint: TextView
     private lateinit var btnToggleEngine: MaterialButton
     private lateinit var btnRestartEngine: MaterialButton
     private lateinit var btnSplitNow: MaterialButton
-    private lateinit var bannerDirty: View
-    private lateinit var btnBannerRestart: MaterialButton
 
     // Overview — Rooms Views
     private lateinit var tvRoomsCount: TextView
     private lateinit var btnRefreshRooms: MaterialButton
     private lateinit var btnAddRoom: MaterialButton
     private lateinit var roomsContainer: LinearLayout
-    private lateinit var btnAddRoomFooter: View
 
     // Files Views
     private lateinit var tvStorageFree: TextView
     private lateinit var btnToggleFileSelect: MaterialButton
-    private lateinit var btnRefreshFiles: MaterialButton
     private lateinit var segFileFilter: MaterialButtonToggleGroup
     private lateinit var btnFilterDanmaku: MaterialButton
     private lateinit var btnFilterVideo: MaterialButton
@@ -304,7 +324,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvBatchSelectSummary: TextView
     private lateinit var btnBatchSelectAll: MaterialButton
     private lateinit var filesContainer: LinearLayout
-    private lateinit var tvActiveFilesHint: TextView
     private lateinit var layoutFileBatchBar: View
     private lateinit var pbBatchProgress: LinearProgressIndicator
     private lateinit var btnBatchExport: MaterialButton
@@ -317,8 +336,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvAccountTitle: TextView
     private lateinit var tvAccountBadge: TextView
     private lateinit var tvCookieStatus: TextView
-    private lateinit var tvCapNickname: TextView
-    private lateinit var tvCapQuality: TextView
     private lateinit var layoutAccountActions: View
     private lateinit var btnVerifyCookie: MaterialButton
     private lateinit var btnClearCookie: MaterialButton
@@ -389,12 +406,11 @@ class MainActivity : AppCompatActivity() {
         bindViews()
         setupWindowInsets()
         setupListeners()
-        tvSettingsVersion.text = OemKeepAliveGuide.formatSettingsVersionFooter(resolveAppVersionName())
+        tvSettingsVersion.text = "口袋切片机 " + OemKeepAliveGuide.formatSettingsVersionFooter(resolveAppVersionName())
         syncAllControlsFromConfig()
         applyRestoredNavigationState()
         renderRoomsList()
         refreshCookieSummary(verifyOnline = false)
-        refreshFilesList()
         refreshKeepAliveCard()
         observeEngineState()
     }
@@ -423,7 +439,7 @@ class MainActivity : AppCompatActivity() {
         refreshOsKillBanner()
         updateDirtyBanner(appInstance.engine.snapshot.value)
         refreshRoomsStatusAsync()
-        refreshFilesList()
+        if (selectedNavId == R.id.nav_files) refreshFilesList()
     }
 
     override fun onPause() {
@@ -443,6 +459,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        listOf(accountSheet, keepAliveSheet, paramsSheet).forEach { it.dismiss() }
         confirmationDialogs.toList().forEach { it.dismiss() }
         confirmationDialogs.clear()
         qrGenerationSeq += 1L
@@ -485,13 +502,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun bindViews() {
+        btnConnect = findViewById(R.id.btnConnect)
+        btnParams = findViewById(R.id.btnParams)
+        segReplay = paramsSheet.child(R.id.segReplay)
         coordinatorRoot = findViewById(R.id.coordinatorRoot)
-        layoutTopStatusPill = findViewById(R.id.layoutTopStatusPill)
         vTopStatusDot = findViewById(R.id.vTopStatusDot)
-        tvTopStatusPill = findViewById(R.id.tvTopStatusPill)
         tabOverview = findViewById(R.id.tabOverview)
         tabFiles = findViewById(R.id.tabFiles)
-        tabAccount = findViewById(R.id.tabAccount)
         tabSettings = findViewById(R.id.tabSettings)
         divBottomNav = findViewById(R.id.divBottomNav)
         bottomNav = findViewById(R.id.bottomNav)
@@ -499,73 +516,59 @@ class MainActivity : AppCompatActivity() {
         cardOsKilled = findViewById(R.id.cardOsKilled)
         tvOsKilledReason = findViewById(R.id.tvOsKilledReason)
         btnResumeAfterKill = findViewById(R.id.btnResumeAfterKill)
-        cardKeepAliveReady = findViewById(R.id.cardKeepAliveReady)
-        btnKeepAliveToggle = findViewById(R.id.btnKeepAliveToggle)
-        tvKeepAliveReadyTitle = findViewById(R.id.tvKeepAliveReadyTitle)
-        tvKeepAliveReadySub = findViewById(R.id.tvKeepAliveReadySub)
-        ivKeepAliveChevron = findViewById(R.id.ivKeepAliveChevron)
-        layoutKeepAliveReadyBody = findViewById(R.id.layoutKeepAliveReadyBody)
-        tvReadyStartupLabel = findViewById(R.id.tvReadyStartupLabel)
-        tvReadyStartupDesc = findViewById(R.id.tvReadyStartupDesc)
-        tvReadyStartupStatus = findViewById(R.id.tvReadyStartupStatus)
-        btnKeepAliveResetOem = findViewById(R.id.btnKeepAliveResetOem)
-        btnKeepAliveRecheck = findViewById(R.id.btnKeepAliveRecheck)
-        btnKeepAliveOpenOemReady = findViewById(R.id.btnKeepAliveOpenOemReady)
+        cardKeepAliveReady = keepAliveSheet.child(R.id.cardKeepAliveReady)
+        btnKeepAliveToggle = keepAliveSheet.child(R.id.btnKeepAliveToggle)
+        tvKeepAliveReadyTitle = keepAliveSheet.child(R.id.tvKeepAliveReadyTitle)
+        tvKeepAliveReadySub = keepAliveSheet.child(R.id.tvKeepAliveReadySub)
+        ivKeepAliveChevron = keepAliveSheet.child(R.id.ivKeepAliveChevron)
+        layoutKeepAliveReadyBody = keepAliveSheet.child(R.id.layoutKeepAliveReadyBody)
+        tvReadyStartupLabel = keepAliveSheet.child(R.id.tvReadyStartupLabel)
+        tvReadyStartupDesc = keepAliveSheet.child(R.id.tvReadyStartupDesc)
+        tvReadyStartupStatus = keepAliveSheet.child(R.id.tvReadyStartupStatus)
+        btnKeepAliveResetOem = keepAliveSheet.child(R.id.btnKeepAliveResetOem)
+        btnKeepAliveRecheck = keepAliveSheet.child(R.id.btnKeepAliveRecheck)
+        btnKeepAliveOpenOemReady = keepAliveSheet.child(R.id.btnKeepAliveOpenOemReady)
 
-        cardKeepAliveWarn = findViewById(R.id.cardKeepAliveWarn)
-        tvKeepAliveWarnTitle = findViewById(R.id.tvKeepAliveWarnTitle)
-        tvKeepAliveWarnSub = findViewById(R.id.tvKeepAliveWarnSub)
-        rowStepStartup = findViewById(R.id.rowStepStartup)
-        divStepStartup = findViewById(R.id.divStepStartup)
-        tvStepStartupBadge = findViewById(R.id.tvStepStartupBadge)
-        tvStepStartupTitle = findViewById(R.id.tvStepStartupTitle)
-        tvStepStartupSub = findViewById(R.id.tvStepStartupSub)
-        btnOemStartup = findViewById(R.id.btnOemStartup)
-        tvStepBatteryBadge = findViewById(R.id.tvStepBatteryBadge)
-        btnBatteryIgnore = findViewById(R.id.btnBatteryIgnore)
-        tvStepNotifBadge = findViewById(R.id.tvStepNotifBadge)
-        tvStepNotifSub = findViewById(R.id.tvStepNotifSub)
-        btnNotifPerm = findViewById(R.id.btnNotifPerm)
-        cbHuaweiManualConfirmed = findViewById(R.id.cbHuaweiManualConfirmed)
+        cardKeepAliveWarn = keepAliveSheet.child(R.id.cardKeepAliveWarn)
+        tvKeepAliveWarnTitle = keepAliveSheet.child(R.id.tvKeepAliveWarnTitle)
+        tvKeepAliveWarnSub = keepAliveSheet.child(R.id.tvKeepAliveWarnSub)
+        rowStepStartup = keepAliveSheet.child(R.id.rowStepStartup)
+        divStepStartup = keepAliveSheet.child(R.id.divStepStartup)
+        tvStepStartupBadge = keepAliveSheet.child(R.id.tvStepStartupBadge)
+        tvStepStartupTitle = keepAliveSheet.child(R.id.tvStepStartupTitle)
+        tvStepStartupSub = keepAliveSheet.child(R.id.tvStepStartupSub)
+        btnOemStartup = keepAliveSheet.child(R.id.btnOemStartup)
+        tvStepBatteryBadge = keepAliveSheet.child(R.id.tvStepBatteryBadge)
+        btnBatteryIgnore = keepAliveSheet.child(R.id.btnBatteryIgnore)
+        tvStepNotifBadge = keepAliveSheet.child(R.id.tvStepNotifBadge)
+        tvStepNotifSub = keepAliveSheet.child(R.id.tvStepNotifSub)
+        btnNotifPerm = keepAliveSheet.child(R.id.btnNotifPerm)
+        cbHuaweiManualConfirmed = keepAliveSheet.child(R.id.cbHuaweiManualConfirmed)
 
         vHeroDot = findViewById(R.id.vHeroDot)
         tvHeroState = findViewById(R.id.tvHeroState)
-        tvHeroSub = findViewById(R.id.tvHeroSub)
         tvHeroTimer = findViewById(R.id.tvHeroTimer)
         tvCountDanmaku = findViewById(R.id.tvCountDanmaku)
         tvCountSc = findViewById(R.id.tvCountSc)
         tvCountGift = findViewById(R.id.tvCountGift)
         tvCountVideo = findViewById(R.id.tvCountVideo)
         tvCountVideoLabel = findViewById(R.id.tvCountVideoLabel)
-        tvPresetRunHint = findViewById(R.id.tvPresetRunHint)
-        cardPresetDanmaku = findViewById(R.id.cardPresetDanmaku)
-        tileIconDanmaku = findViewById(R.id.tileIconDanmaku)
-        ivPresetDanmaku = findViewById(R.id.ivPresetDanmaku)
-        swQuickDanmaku = findViewById(R.id.swQuickDanmaku)
-        cardPresetVideo = findViewById(R.id.cardPresetVideo)
-        tileIconVideo = findViewById(R.id.tileIconVideo)
-        ivPresetVideo = findViewById(R.id.ivPresetVideo)
-        tvQuickVideoSub = findViewById(R.id.tvQuickVideoSub)
-        swQuickVideo = findViewById(R.id.swQuickVideo)
-        layoutVideoFormatRow = findViewById(R.id.layoutVideoFormatRow)
-        segQuickFormat = findViewById(R.id.segQuickFormat)
-        btnQuickQuality = findViewById(R.id.btnQuickQuality)
-        tvPresetHint = findViewById(R.id.tvPresetHint)
+        swQuickDanmaku = paramsSheet.child(R.id.swQuickDanmaku)
+        swQuickVideo = paramsSheet.child(R.id.swQuickVideo)
+        layoutVideoFormatRow = paramsSheet.child(R.id.layoutVideoFormatRow)
+        segQuickFormat = paramsSheet.child(R.id.segQuickFormat)
+        btnQuickQuality = paramsSheet.child(R.id.btnQuickQuality)
         btnToggleEngine = findViewById(R.id.btnToggleEngine)
         btnRestartEngine = findViewById(R.id.btnRestartEngine)
         btnSplitNow = findViewById(R.id.btnSplitNow)
-        bannerDirty = findViewById(R.id.bannerDirty)
-        btnBannerRestart = findViewById(R.id.btnBannerRestart)
 
         tvRoomsCount = findViewById(R.id.tvRoomsCount)
         btnRefreshRooms = findViewById(R.id.btnRefreshRooms)
         btnAddRoom = findViewById(R.id.btnAddRoom)
         roomsContainer = findViewById(R.id.roomsContainer)
-        btnAddRoomFooter = findViewById(R.id.btnAddRoomFooter)
 
         tvStorageFree = findViewById(R.id.tvStorageFree)
         btnToggleFileSelect = findViewById(R.id.btnToggleFileSelect)
-        btnRefreshFiles = findViewById(R.id.btnRefreshFiles)
         segFileFilter = findViewById(R.id.segFileFilter)
         btnFilterDanmaku = findViewById(R.id.btnFilterDanmaku)
         btnFilterVideo = findViewById(R.id.btnFilterVideo)
@@ -573,43 +576,79 @@ class MainActivity : AppCompatActivity() {
         tvBatchSelectSummary = findViewById(R.id.tvBatchSelectSummary)
         btnBatchSelectAll = findViewById(R.id.btnBatchSelectAll)
         filesContainer = findViewById(R.id.filesContainer)
-        tvActiveFilesHint = findViewById(R.id.tvActiveFilesHint)
         layoutFileBatchBar = findViewById(R.id.layoutFileBatchBar)
         pbBatchProgress = findViewById(R.id.pbBatchProgress)
         btnBatchExport = findViewById(R.id.btnBatchExport)
         btnBatchShare = findViewById(R.id.btnBatchShare)
         btnBatchDelete = findViewById(R.id.btnBatchDelete)
 
-        vAccountAvatarBg = findViewById(R.id.vAccountAvatarBg)
-        ivAccountAvatar = findViewById(R.id.ivAccountAvatar)
-        tvAccountTitle = findViewById(R.id.tvAccountTitle)
-        tvAccountBadge = findViewById(R.id.tvAccountBadge)
-        tvCookieStatus = findViewById(R.id.tvCookieStatus)
-        tvCapNickname = findViewById(R.id.tvCapNickname)
-        tvCapQuality = findViewById(R.id.tvCapQuality)
-        layoutAccountActions = findViewById(R.id.layoutAccountActions)
-        btnVerifyCookie = findViewById(R.id.btnVerifyCookie)
-        btnClearCookie = findViewById(R.id.btnClearCookie)
-        cardQrLogin = findViewById(R.id.cardQrLogin)
-        layoutQrContainer = findViewById(R.id.layoutQrContainer)
-        ivQrCode = findViewById(R.id.ivQrCode)
-        tvQrStatus = findViewById(R.id.tvQrStatus)
-        btnStartQr = findViewById(R.id.btnStartQr)
-        btnCancelQr = findViewById(R.id.btnCancelQr)
-        qrActionsRow = findViewById(R.id.qrActionsRow)
-        btnSaveQrGallery = findViewById(R.id.btnSaveQrGallery)
-        btnOpenBiliApp = findViewById(R.id.btnOpenBiliApp)
-        btnToggleManualCookie = findViewById(R.id.btnToggleManualCookie)
-        ivManualCookieChevron = findViewById(R.id.ivManualCookieChevron)
-        layoutManualCookieBody = findViewById(R.id.layoutManualCookieBody)
-        etManualCookie = findViewById(R.id.etManualCookie)
-        btnSaveManualCookie = findViewById(R.id.btnSaveManualCookie)
+        vAccountAvatarBg = accountSheet.child(R.id.vAccountAvatarBg)
+        ivAccountAvatar = accountSheet.child(R.id.ivAccountAvatar)
+        tvAccountTitle = accountSheet.child(R.id.tvAccountTitle)
+        tvAccountBadge = accountSheet.child(R.id.tvAccountBadge)
+        tvCookieStatus = accountSheet.child(R.id.tvCookieStatus)
+        layoutAccountActions = accountSheet.child(R.id.layoutAccountActions)
+        btnVerifyCookie = accountSheet.child(R.id.btnVerifyCookie)
+        btnClearCookie = accountSheet.child(R.id.btnClearCookie)
+        cardQrLogin = accountSheet.child(R.id.cardQrLogin)
+        layoutQrContainer = accountSheet.child(R.id.layoutQrContainer)
+        ivQrCode = accountSheet.child(R.id.ivQrCode)
+        tvQrStatus = accountSheet.child(R.id.tvQrStatus)
+        btnStartQr = accountSheet.child(R.id.btnStartQr)
+        btnCancelQr = accountSheet.child(R.id.btnCancelQr)
+        qrActionsRow = accountSheet.child(R.id.qrActionsRow)
+        btnSaveQrGallery = accountSheet.child(R.id.btnSaveQrGallery)
+        btnOpenBiliApp = accountSheet.child(R.id.btnOpenBiliApp)
+        btnToggleManualCookie = accountSheet.child(R.id.btnToggleManualCookie)
+        ivManualCookieChevron = accountSheet.child(R.id.ivManualCookieChevron)
+        layoutManualCookieBody = accountSheet.child(R.id.layoutManualCookieBody)
+        etManualCookie = accountSheet.child(R.id.etManualCookie)
+        btnSaveManualCookie = accountSheet.child(R.id.btnSaveManualCookie)
 
+        swRecordSc = findViewById(R.id.swRecordSc)
+        swRecordGifts = findViewById(R.id.swRecordGifts)
+        swRecordGuard = findViewById(R.id.swRecordGuard)
+        rowVideoQuality = findViewById(R.id.rowVideoQuality)
+        tvVideoQualityVal = findViewById(R.id.tvVideoQualityVal)
+        rowKeepFlv = findViewById(R.id.rowKeepFlv)
+        swKeepFlvAfterRemux = findViewById(R.id.swKeepFlvAfterRemux)
+        swVideoWifiOnly = findViewById(R.id.swVideoWifiOnly)
+        etVideoSplitMb = findViewById(R.id.etVideoSplitMb)
+        etVideoMinFreeMb = findViewById(R.id.etVideoMinFreeMb)
+        etPollInterval = findViewById(R.id.etPollInterval)
+        etLiveCheckInterval = findViewById(R.id.etLiveCheckInterval)
+        swAutoStop = findViewById(R.id.swAutoStop)
+        swWakeLockWait = findViewById(R.id.swWakeLockWait)
+        rowKeepAliveCheck = findViewById(R.id.rowKeepAliveCheck)
+        tvSettingsKeepAliveLabel = findViewById(R.id.tvSettingsKeepAliveLabel)
+        tvSettingsKeepAliveVal = findViewById(R.id.tvSettingsKeepAliveVal)
         segThemeMode = findViewById(R.id.segThemeMode)
         tvSettingsVersion = findViewById(R.id.tvSettingsVersion)
     }
 
     private fun setupListeners() {
+        btnConnect.setOnClickListener { HandoffDialogs(this).relay() }
+        findViewById<View>(R.id.btnDisconnect).setOnClickListener {
+            if (LanConnectService.active) startService(Intent(this, LanConnectService::class.java).setAction(LanConnectService.STOP))
+        }
+        findViewById<View>(R.id.quickSearch).setOnClickListener {
+            HandoffDialogs(this).search(searchableFiles, appInstance.emoteFetcher, ::savePocketFiles)
+        }
+        tvStorageFree.contentDescription = "可用空间，点击刷新素材"
+        tvStorageFree.setOnClickListener { refreshFilesList() }
+        btnParams.setOnClickListener {
+            syncAllControlsFromConfig()
+            paramsSheet.show()
+        }
+        findViewById<View>(R.id.rowAccount).setOnClickListener { openAccount() }
+        paramsSheet.child<View>(R.id.btnUnlockQuality).setOnClickListener { openAccount() }
+        accountSheet.setOnDismissListener {
+            cancelQrLoginFlow()
+            etManualCookie.text?.clear()
+            manualCookieExpanded = false
+            renderManualCookieExpansion()
+        }
+        findViewById<View>(R.id.keepAliveAlert).setOnClickListener { openKeepAlive() }
         bottomNav.setOnItemSelectedListener { item ->
             if (syncingUiControls) return@setOnItemSelectedListener true
             if (selectedNavId == R.id.nav_settings && item.itemId != R.id.nav_settings) {
@@ -624,7 +663,7 @@ class MainActivity : AppCompatActivity() {
             showSelectedNavTab(item.itemId)
             updateFileSelectionUi()
             if (item.itemId == R.id.nav_files) refreshFilesList()
-            if (item.itemId == R.id.nav_account) refreshCookieSummary(verifyOnline = false)
+            if (item.itemId == R.id.nav_settings && cookieAuthState == CookieAuthState.LOCAL_UNVERIFIED) refreshCookieSummary(true)
             true
         }
 
@@ -639,7 +678,7 @@ class MainActivity : AppCompatActivity() {
                 pendingEngineAction = "start"
                 cardOsKilled.visibility = View.GONE
                 reportedKillRecovery = false
-                RecorderForegroundService.start(this)
+                if (!requestRecorderStart()) return@setOnClickListener
                 refreshKeepAliveCard()
                 showSnackbar("正在启动后台监控…")
             }
@@ -651,14 +690,30 @@ class MainActivity : AppCompatActivity() {
             pendingEngineAction = "start"
             cardOsKilled.visibility = View.GONE
             reportedKillRecovery = false
-            RecorderForegroundService.start(this)
+            if (!requestRecorderStart()) return@setOnClickListener
             refreshKeepAliveCard()
             showSnackbar("正在恢复后台录制…")
         }
 
         val restartAction = View.OnClickListener { performEngineRestart() }
+        findViewById<MaterialButton>(R.id.btnMarkNow).setOnClickListener {
+            lifecycleScope.launch {
+                android.widget.Toast.makeText(this@MainActivity, appInstance.engine.markNow(), android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+        segReplay.addOnButtonCheckedListener { _, checkedId, checked ->
+            if (!checked || syncingUiControls) return@addOnButtonCheckedListener
+            val minutes = when (checkedId) {
+                R.id.btnReplay3 -> 3
+                R.id.btnReplay5 -> 5
+                else -> 0
+            }
+            updateConfigImmediate(showSaveFeedback = false) { copy(replayMinutes = minutes) }
+        }
+        findViewById<MaterialButton>(R.id.btnCapture).setOnClickListener {
+            lifecycleScope.launch { showSnackbar(appInstance.engine.captureNow()) }
+        }
         btnRestartEngine.setOnClickListener(restartAction)
-        btnBannerRestart.setOnClickListener(restartAction)
         btnSplitNow.setOnClickListener { handleHeroSplitClick() }
 
         btnKeepAliveToggle.setOnClickListener {
@@ -686,13 +741,11 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        cardPresetDanmaku.setOnClickListener {
-            val next = !swQuickDanmaku.isChecked
-            updateConfigImmediate(showSaveFeedback = false) { copy(recordDanmaku = next) }
+        swQuickDanmaku.setOnCheckedChangeListener { _, checked ->
+            if (!syncingUiControls) updateConfigImmediate(showSaveFeedback = false) { copy(recordDanmaku = checked) }
         }
-        cardPresetVideo.setOnClickListener {
-            val next = !swQuickVideo.isChecked
-            updateConfigImmediate(showSaveFeedback = false) { copy(recordVideo = next) }
+        swQuickVideo.setOnCheckedChangeListener { _, checked ->
+            if (!syncingUiControls) updateConfigImmediate(showSaveFeedback = false) { copy(recordVideo = checked) }
         }
 
         segQuickFormat.addOnButtonCheckedListener { _, checkedId, isChecked ->
@@ -704,7 +757,6 @@ class MainActivity : AppCompatActivity() {
 
         btnRefreshRooms.setOnClickListener { refreshRoomsStatusAsync(showToast = true) }
         btnAddRoom.setOnClickListener { openAddRoomSheet() }
-        btnAddRoomFooter.setOnClickListener { openAddRoomSheet() }
 
         btnToggleFileSelect.setOnClickListener {
             if (batchOperationRunning) return@setOnClickListener
@@ -744,10 +796,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        btnRefreshFiles.setOnClickListener {
-            refreshFilesList()
-            showSnackbar("已刷新文件列表")
-        }
         segFileFilter.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (!isChecked || syncingUiControls) return@addOnButtonCheckedListener
             val nextMode = if (checkedId == R.id.btnFilterVideo) FileTabMode.VIDEO else FileTabMode.DANMAKU
@@ -817,12 +865,7 @@ class MainActivity : AppCompatActivity() {
         bindNumericCommit(etPollInterval)
         bindNumericCommit(etLiveCheckInterval)
 
-        rowKeepAliveCheck.setOnClickListener {
-            keepAliveExpanded = true
-            bottomNav.selectedItemId = R.id.nav_overview
-            tabOverview.post { tabOverview.smoothScrollTo(0, 0) }
-            refreshKeepAliveCard()
-        }
+        rowKeepAliveCheck.setOnClickListener { openKeepAlive() }
 
         segThemeMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (!isChecked || syncingUiControls) return@addOnButtonCheckedListener
@@ -856,10 +899,20 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun requestRecorderStart(restart: Boolean = false): Boolean = try {
+        if (restart) RecorderForegroundService.restart(this) else RecorderForegroundService.start(this)
+        true
+    } catch (e: RuntimeException) {
+        pendingEngineAction = null
+        appInstance.logger.error("UI", "无法启动前台录制", e)
+        showSnackbar("系统未允许启动录制，请保持应用在前台重试")
+        false
+    }
+
     private fun performEngineRestart() {
         commitNumericSettingsIfChanged(showFeedback = false)
         pendingEngineAction = "restart"
-        RecorderForegroundService.restart(this)
+        if (!requestRecorderStart(restart = true)) return
         showSnackbar("正在重启后台录制…")
     }
 
@@ -882,6 +935,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyRestoredNavigationState() {
         syncingUiControls = true
+        if (bottomNav.menu.findItem(selectedNavId) == null) selectedNavId = R.id.nav_overview
         bottomNav.selectedItemId = selectedNavId
         showSelectedNavTab(selectedNavId)
         segFileFilter.check(if (fileTabMode == FileTabMode.VIDEO) R.id.btnFilterVideo else R.id.btnFilterDanmaku)
@@ -894,8 +948,29 @@ class MainActivity : AppCompatActivity() {
     private fun showSelectedNavTab(itemId: Int) {
         tabOverview.visibility = if (itemId == R.id.nav_overview) View.VISIBLE else View.GONE
         tabFiles.visibility = if (itemId == R.id.nav_files) View.VISIBLE else View.GONE
-        tabAccount.visibility = if (itemId == R.id.nav_account) View.VISIBLE else View.GONE
         tabSettings.visibility = if (itemId == R.id.nav_settings) View.VISIBLE else View.GONE
+    }
+
+    private fun openAccount() {
+        accountSheet.show()
+    }
+
+    private fun openKeepAlive() {
+        keepAliveExpanded = true
+        refreshKeepAliveCard()
+        keepAliveSheet.show()
+    }
+
+    private fun renderConnection(status: String) {
+        val connected = status.startsWith("已连接")
+        val fg = getColor(if (connected) R.color.status_live else R.color.color_on_primary_container)
+        btnConnect.backgroundTintList = ColorStateList.valueOf(getColor(
+            if (connected) R.color.status_live_bg else R.color.color_primary_container))
+        btnConnect.iconTint = ColorStateList.valueOf(fg)
+        btnConnect.setTextColor(fg)
+        btnConnect.text = if (connected) "已连" else "连电脑"
+        findViewById<View>(R.id.sharingBar).isVisible = connected
+        findViewById<TextView>(R.id.tvSharing).text = "已连 ${status.substringAfter("· ")} · 共享中"
     }
 
     private fun renderKeepAliveExpansion() {
@@ -911,6 +986,7 @@ class MainActivity : AppCompatActivity() {
     private fun observeEngineState() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch { LanConnectService.status.collect(::renderConnection) }
                 launch {
                     fileBatches.state.collect(::renderFileBatch)
                 }
@@ -965,8 +1041,6 @@ class MainActivity : AppCompatActivity() {
             if (primary != null) {
                 val formatted = formatElapsedHms(computeSessionElapsedSeconds(primary, snap.startedAtMs))
                 tvHeroTimer.text = formatted
-                val remuxSuffix = if (snap.remuxingCount > 0) " · 封装 ${snap.remuxingCount}" else ""
-                tvTopStatusPill.text = "REC $formatted$remuxSuffix"
             }
         }
         if (tabFiles.visibility == View.VISIBLE && activeStagingTimerBindings.isNotEmpty()) {
@@ -1002,7 +1076,11 @@ class MainActivity : AppCompatActivity() {
         val inputs = Triple(snap.running, snap.activeConfig, snap.activeCookiesFingerprint)
         if (!force && dirtyBannerInputs == inputs) return
         dirtyBannerInputs = inputs
-        bannerDirty.visibility = if (isConfigDirty(snap)) View.VISIBLE else View.GONE
+        val dirty = isConfigDirty(snap)
+        btnParams.maxWidth = if (dirty) ((resources.configuration.screenWidthDp - 158).coerceAtLeast(110) *
+            resources.displayMetrics.density).toInt() else Int.MAX_VALUE
+        btnRestartEngine.isVisible = dirty
+        findViewById<View>(R.id.dirtyDot).isVisible = dirty
     }
 
     private fun renderEngineSnapshot(snap: EngineSnapshot) {
@@ -1017,7 +1095,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 "stop" -> if (!snap.running) {
                     pendingEngineAction = null
-                    showSnackbar("已停止并保存 · 文件可在「文件」页查看")
+                    showSnackbar("已保存到「素材」")
                 }
                 "restart" -> if (snap.running) {
                     pendingEngineAction = null
@@ -1033,40 +1111,23 @@ class MainActivity : AppCompatActivity() {
         val pendingSession = snap.running && snap.activeSessions.isNotEmpty() && !recordingNow
         val effectiveCfg = snap.activeConfig ?: appInstance.configStore.loadConfig()
 
-        // Top status pill
-        when {
-            recordingNow -> {
-                layoutTopStatusPill.backgroundTintList = ColorStateList.valueOf(getColor(R.color.status_rec_bg))
-                vTopStatusDot.backgroundTintList = ColorStateList.valueOf(getColor(R.color.status_rec))
-                tvTopStatusPill.setTextColor(getColor(R.color.status_rec))
-                updateLiveTimers(snap)
-            }
-            pendingSession -> {
-                layoutTopStatusPill.backgroundTintList = ColorStateList.valueOf(getColor(R.color.status_warn_bg))
-                vTopStatusDot.backgroundTintList = ColorStateList.valueOf(getColor(R.color.status_warn))
-                tvTopStatusPill.setTextColor(getColor(R.color.status_warn))
-                tvTopStatusPill.text = if (snap.remuxingCount > 0) "连接/等待 · 封装 ${snap.remuxingCount}" else "连接/等待"
-            }
-            snap.running && snap.networkOffline -> {
-                layoutTopStatusPill.backgroundTintList = ColorStateList.valueOf(getColor(R.color.status_warn_bg))
-                vTopStatusDot.backgroundTintList = ColorStateList.valueOf(getColor(R.color.status_warn))
-                tvTopStatusPill.setTextColor(getColor(R.color.status_warn))
-                tvTopStatusPill.text = if (snap.remuxingCount > 0) "等待网络 · 封装 ${snap.remuxingCount}" else "等待网络"
-            }
-            snap.running -> {
-                layoutTopStatusPill.backgroundTintList = ColorStateList.valueOf(getColor(R.color.color_secondary_container))
-                vTopStatusDot.backgroundTintList = ColorStateList.valueOf(getColor(R.color.color_secondary))
-                tvTopStatusPill.setTextColor(getColor(R.color.color_on_secondary_container))
-                tvTopStatusPill.text = if (snap.remuxingCount > 0) "监控中 · 封装 ${snap.remuxingCount}" else "监控中"
-            }
-            else -> {
-                layoutTopStatusPill.backgroundTintList = ColorStateList.valueOf(getColor(R.color.bg_surface_3))
-                vTopStatusDot.backgroundTintList = ColorStateList.valueOf(getColor(R.color.text_muted))
-                tvTopStatusPill.setTextColor(getColor(R.color.text_secondary))
-                val baseText = snap.statusText.ifBlank { "已停止" }
-                tvTopStatusPill.text = if (snap.remuxingCount > 0) "$baseText · 封装 ${snap.remuxingCount}" else baseText
-            }
+        val dot = when {
+            recordingNow -> R.color.status_rec
+            pendingSession || (snap.running && snap.networkOffline) -> R.color.status_warn
+            snap.running -> R.color.color_secondary
+            else -> R.color.text_muted
         }
+        vTopStatusDot.backgroundTintList = ColorStateList.valueOf(getColor(dot))
+        vHeroDot.backgroundTintList = vTopStatusDot.backgroundTintList
+        if (recordingNow) updateLiveTimers(snap) else tvHeroTimer.text = "00:00:00"
+        tvHeroTimer.setTextColor(getColor(if (recordingNow) R.color.status_rec else R.color.text_secondary))
+        if (snap.running && vTopStatusDot.animation == null && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            vTopStatusDot.startAnimation(android.view.animation.AlphaAnimation(0.4f, 1f).apply {
+                duration = 950L
+                repeatMode = android.view.animation.Animation.REVERSE
+                repeatCount = android.view.animation.Animation.INFINITE
+            })
+        } else if (!snap.running) vTopStatusDot.clearAnimation()
 
         // BottomNavigation badge for active remuxing queue
         if (snap.remuxingCount > 0) {
@@ -1082,10 +1143,15 @@ class MainActivity : AppCompatActivity() {
 
         // Metrics row
         val activeSessionsPresent = snap.running && snap.activeSessions.isNotEmpty()
-        val countFormat = NumberFormat.getIntegerInstance(Locale.US)
-        tvCountDanmaku.text = if (activeSessionsPresent) countFormat.format(snap.totalDanmaku) else "0"
-        tvCountSc.text = if (activeSessionsPresent) countFormat.format(snap.totalSc) else "0"
-        tvCountGift.text = if (activeSessionsPresent) countFormat.format(snap.totalGift) else "0"
+        fun count(value: Int) = when {
+            !activeSessionsPresent -> "0"
+            value >= 100_000_000 -> String.format(Locale.CHINA, "%.1f亿", value / 100_000_000.0)
+            value >= 10_000 -> String.format(Locale.CHINA, "%.1f万", value / 10_000.0)
+            else -> value.toString()
+        }
+        tvCountDanmaku.text = count(snap.totalDanmaku)
+        tvCountSc.text = count(snap.totalSc)
+        tvCountGift.text = count(snap.totalGift)
         tvCountDanmaku.setTextColor(getColor(if (activeSessionsPresent) R.color.color_primary else R.color.text_muted))
         tvCountSc.setTextColor(getColor(if (activeSessionsPresent) R.color.color_secondary else R.color.text_muted))
         tvCountGift.setTextColor(getColor(if (activeSessionsPresent) R.color.status_amber else R.color.text_muted))
@@ -1094,86 +1160,43 @@ class MainActivity : AppCompatActivity() {
         if (!effectiveCfg.recordVideo) {
             tvCountVideo.text = if (snap.totalVideoBytes > 0L) formatFileSize(snap.totalVideoBytes) else "已关闭"
             tvCountVideo.setTextColor(getColor(if (snap.totalVideoBytes > 0L) R.color.text_primary else R.color.text_muted))
-            tvCountVideoLabel.text = "直播视频"
+            tvCountVideoLabel.text = "视频"
         } else {
             tvCountVideo.text = if (activeSessionsPresent && snap.totalVideoBytes > 0L) formatFileSize(snap.totalVideoBytes) else "0 MB"
             tvCountVideo.setTextColor(getColor(if (activeSessionsPresent) R.color.text_primary else R.color.text_muted))
             val activeBitrate = primary?.takeIf { it.videoRecording && it.videoBitrateKbps > 0 }?.videoBitrateKbps
-            tvCountVideoLabel.text = if (activeBitrate != null) formatBitrate(activeBitrate) else "直播视频"
+            tvCountVideoLabel.text = if (activeBitrate != null) formatBitrate(activeBitrate) else "视频"
         }
 
-        // Hero Console status & CTA
-        tvPresetRunHint.visibility = if (snap.running) View.VISIBLE else View.GONE
-        if (snap.running) {
-            btnRestartEngine.visibility = View.VISIBLE
-            btnToggleEngine.setIconResource(R.drawable.ic_record_stop)
-            when {
-                recordingNow -> {
-                    vHeroDot.backgroundTintList = ColorStateList.valueOf(getColor(R.color.status_rec))
-                    tvHeroTimer.visibility = View.VISIBLE
-                    btnToggleEngine.text = "停止并保存"
-                    btnToggleEngine.backgroundTintList = ColorStateList.valueOf(getColor(R.color.status_rec_bg))
-                    btnToggleEngine.setTextColor(getColor(R.color.status_rec))
-                    btnToggleEngine.iconTint = ColorStateList.valueOf(getColor(R.color.status_rec))
-                }
-                pendingSession -> {
-                    vHeroDot.backgroundTintList = ColorStateList.valueOf(getColor(R.color.status_warn))
-                    tvHeroTimer.visibility = View.GONE
-                    btnToggleEngine.text = "停止监控"
-                    btnToggleEngine.backgroundTintList = ColorStateList.valueOf(getColor(R.color.bg_surface_3))
-                    btnToggleEngine.setTextColor(getColor(R.color.text_primary))
-                    btnToggleEngine.iconTint = ColorStateList.valueOf(getColor(R.color.text_primary))
-                }
-                else -> {
-                    val dotColor = if (snap.networkOffline) R.color.status_warn else R.color.color_secondary
-                    vHeroDot.backgroundTintList = ColorStateList.valueOf(getColor(dotColor))
-                    tvHeroTimer.visibility = View.GONE
-                    btnToggleEngine.text = "停止监控"
-                    btnToggleEngine.backgroundTintList = ColorStateList.valueOf(getColor(R.color.bg_surface_3))
-                    btnToggleEngine.setTextColor(getColor(R.color.text_primary))
-                    btnToggleEngine.iconTint = ColorStateList.valueOf(getColor(R.color.text_primary))
-                }
-            }
-
-            if (primary != null) {
-                val multiSuffix = if (snap.activeSessions.size > 1) " 等 ${snap.activeSessions.size} 场" else ""
-                tvHeroState.text = if (primary.connected || primary.videoRecording) {
-                    "正在录制 · ${primary.userName}$multiSuffix"
-                } else {
-                    "直播等待/重连 · ${primary.userName}$multiSuffix"
-                }
-                val titleLabel = primary.roomTitle.ifBlank { "房间 ${primary.roomId}" }
-                tvHeroSub.text = listOfNotNull(
-                    titleLabel,
-                    (if (primary.connected) "弹幕正常" else "弹幕连接/重连 (#${primary.reconnectCount})").takeIf { primary.danmakuEnabled },
-                    primary.videoStateText.takeIf { primary.videoEnabled && it.isNotBlank() },
-                ).joinToString(" · ")
-            } else if (snap.networkOffline) {
-                tvHeroState.text = "监控待机 · 网络暂不可用"
-                tvHeroSub.text = "已暂停高频检测，网络恢复后自动继续监控"
-            } else {
-                tvHeroState.text = "监控中 · 等待开播"
-                tvHeroSub.text = "每 ${effectiveCfg.pollIntervalSec} 秒检测开播，锁屏后持续待命"
-            }
-        } else {
-            vHeroDot.backgroundTintList = ColorStateList.valueOf(getColor(R.color.text_muted))
-            tvHeroTimer.visibility = View.GONE
-            btnRestartEngine.visibility = View.GONE
-            btnToggleEngine.text = "开始监控录制"
-            btnToggleEngine.setIconResource(R.drawable.ic_record_start)
-            btnToggleEngine.backgroundTintList = ColorStateList.valueOf(getColor(R.color.color_primary))
-            btnToggleEngine.setTextColor(getColor(R.color.color_on_primary))
-            btnToggleEngine.iconTint = ColorStateList.valueOf(getColor(R.color.color_on_primary))
-            tvHeroState.text = if (snap.statusText.isBlank() || snap.statusText == "已停止") "未在监控" else snap.statusText
-            val currentCfg = appInstance.configStore.loadConfig()
-            tvHeroSub.text = "开始后每 ${currentCfg.pollIntervalSec} 秒检测开播，锁屏后继续录制"
+        tvHeroState.text = when {
+            !snap.running -> snap.statusText.takeUnless { it.isBlank() || it in listOf("已停止", "未启动", "待机", "后台服务已停止", "本场已自动收尾停止") } ?: "待命中"
+            recordingNow -> "录制中 · " + (primary?.userName.orEmpty().ifBlank { "直播间" }) +
+                (if (snap.activeSessions.size > 1) " 等 ${snap.activeSessions.size} 场" else "")
+            snap.networkOffline -> "等待网络"
+            pendingSession -> "连接中"
+            else -> "监控中"
         }
-
-        val canCutAny = snap.running && snap.activeSessions.any { it.canCut(CutMode.BOTH_SYNC) }
-        val splittingAny = snap.activeSessions.any { it.isCutting }
-        btnSplitNow.visibility = if (snap.running && snap.activeSessions.isNotEmpty()) View.VISIBLE else View.GONE
-        btnSplitNow.isEnabled = canCutAny
-        btnSplitNow.text = if (!canCutAny && splittingAny) "正在截断生成文件…" else "中途截断生成文件"
+        vTopStatusDot.contentDescription = tvHeroState.text
+        findViewById<View>(R.id.metricsRow).isVisible = snap.running
+        if (prevRunning != snap.running) btnToggleEngine.apply {
+            text = if (snap.running) "停止" else "开始录制"
+            setIconResource(if (snap.running) R.drawable.ic_record_stop else R.drawable.ic_record_start)
+            backgroundTintList = ColorStateList.valueOf(getColor(if (snap.running) R.color.status_rec else R.color.color_primary))
+            val fg = getColor(if (snap.running) R.color.status_on_error else R.color.color_on_primary)
+            setTextColor(fg)
+            iconTint = ColorStateList.valueOf(fg)
+        }
+        findViewById<MaterialButton>(R.id.btnMarkNow).apply {
+            isVisible = snap.running
+            isEnabled = snap.activeSessions.any { it.danmakuReady || it.videoRecording }
+        }
+        findViewById<MaterialButton>(R.id.btnCapture).apply {
+            isVisible = snap.running && effectiveCfg.recordVideo && effectiveCfg.replayMinutes > 0
+            isEnabled = snap.activeSessions.any { it.videoRecording && it.danmakuReady }
+        }
+        btnSplitNow.isVisible = snap.running
+        btnSplitNow.isEnabled = snap.activeSessions.any { it.canCut(CutMode.BOTH_SYNC) || it.canCut(CutMode.DANMAKU_SNAPSHOT) }
+        btnSplitNow.text = if (snap.activeSessions.any { it.isCutting }) "切段中" else "截断"
 
         refreshOsKillBanner()
         val osKilledNow = isOsKilledState()
@@ -1243,11 +1266,7 @@ class MainActivity : AppCompatActivity() {
             }
             cardOsKilled.visibility = View.VISIBLE
             val reason = KeepAliveAlarmReceiver.describeLastExitReason(this, sinceMs)
-            tvOsKilledReason.text = if (isCrashOrAnrReason(reason)) {
-                "上次后台录制异常中断（${reason ?: "未知原因"}），请先检查日志并在恢复前复核设置"
-            } else {
-                "锁屏后被系统清理（${reason ?: "后台清理"}），请先检查下方${oemProfile.brandDisplayName}保活设置"
-            }
+            tvOsKilledReason.text = if (isCrashOrAnrReason(reason)) "录制异常中断，请检查日志" else "后台录制被系统终止"
             if (!reportedKillRecovery) {
                 reportedKillRecovery = true
                 appInstance.logger.warn("UI", "Detected background recorder interrupted (${reason ?: "后台清理"})")
@@ -1259,16 +1278,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshKeepAliveCard(showFeedback: Boolean = false) {
-        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        val batteryIgnored = pm.isIgnoringBatteryOptimizations(packageName)
-        val permGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        } else true
-        val notifManager = getSystemService(NotificationManager::class.java)
-        val channelBlocked = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            notifManager?.getNotificationChannel(BiliDanmakuApp.CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE
-        } else false
-        val appNotifsEnabled = NotificationManagerCompat.from(this).areNotificationsEnabled()
+        val batteryIgnored = runCatching {
+            getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(packageName) == true
+        }.getOrDefault(false)
+        val permGranted = notificationPermissionGranted()
+        val channelBlocked = runCatching {
+            getSystemService(NotificationManager::class.java)?.getNotificationChannel(BiliDanmakuApp.CHANNEL_ID)
+                ?.importance == NotificationManager.IMPORTANCE_NONE
+        }.getOrDefault(false)
+        val appNotifsEnabled = runCatching {
+            NotificationManagerCompat.from(this).areNotificationsEnabled()
+        }.getOrDefault(false)
         val notifOk = permGranted && appNotifsEnabled && !channelBlocked
 
         val needsOemManual = oemProfile.needsOemManual
@@ -1287,12 +1307,9 @@ class MainActivity : AppCompatActivity() {
             (if (notifOk) 1 else 0)
         val allReady = batteryIgnored && notifOk && oemConfirmed && !osKilled
 
-        tvSettingsKeepAliveLabel.text = oemProfile.settingsRowLabel
-        tvSettingsKeepAliveVal.text = when {
-            crashOrAnr -> "异常中断 · 需排查"
-            osKilled -> "被终止 · 需处理"
-            else -> "$readySteps/$totalSteps 已就绪"
-        }
+        tvSettingsKeepAliveLabel.text = "后台保活"
+        tvSettingsKeepAliveVal.text = if (allReady) "已就绪" else "去设置"
+        findViewById<View>(R.id.keepAliveAlert).isVisible = !allReady && readySteps < totalSteps
 
         if (allReady) {
             cardKeepAliveReady.visibility = View.VISIBLE
@@ -1353,9 +1370,9 @@ class MainActivity : AppCompatActivity() {
                 cbHuaweiManualConfirmed.visibility = View.GONE
             }
 
-            styleKeepAliveStepBadge(tvStepStartupBadge, if (oemConfirmed) "✓" else "1", oemConfirmed)
-            styleKeepAliveStepBadge(tvStepBatteryBadge, if (batteryIgnored) "✓" else (if (needsOemManual) "2" else "1"), batteryIgnored)
-            styleKeepAliveStepBadge(tvStepNotifBadge, if (notifOk) "✓" else (if (needsOemManual) "3" else "2"), notifOk)
+            styleKeepAliveStepBadge(tvStepStartupBadge, "1", oemConfirmed)
+            styleKeepAliveStepBadge(tvStepBatteryBadge, if (needsOemManual) "2" else "1", batteryIgnored)
+            styleKeepAliveStepBadge(tvStepNotifBadge, if (needsOemManual) "3" else "2", notifOk)
 
             btnBatteryIgnore.isEnabled = !batteryIgnored
             btnBatteryIgnore.text = if (batteryIgnored) "已放行" else "去放行"
@@ -1376,7 +1393,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun styleKeepAliveStepBadge(badge: TextView, text: String, done: Boolean) {
-        badge.text = text
+        badge.text = if (done) "" else text
+        badge.contentDescription = if (done) "已完成" else "第 $text 步"
+        badge.foreground = if (done) androidx.appcompat.content.res.AppCompatResources.getDrawable(this, R.drawable.ic_check)?.mutate()?.apply {
+            setTint(getColor(R.color.status_live))
+        } else null
         if (done) {
             badge.backgroundTintList = ColorStateList.valueOf(getColor(R.color.status_live_bg))
             badge.setTextColor(getColor(R.color.status_live))
@@ -1505,22 +1526,22 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun notificationPermissionGranted(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || runCatching {
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        }.getOrDefault(false)
+
     private fun ensureNotifPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-            if (!granted) {
-                notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationPermissionGranted()) {
+            runCatching { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+                .onFailure { showSnackbar("无法请求通知权限，请在系统设置中开启") }
         }
     }
 
     private fun requestNotificationPermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-            if (!granted) {
-                notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                return
-            }
+        if (!notificationPermissionGranted()) {
+            ensureNotifPermissionIfNeeded()
+            return
         }
         val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
             putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
@@ -1528,10 +1549,20 @@ class MainActivity : AppCompatActivity() {
         runCatching { startActivity(intent) }
     }
 
+    private suspend fun <T> loadForRefresh(label: String, load: suspend () -> T): T? = try {
+        withContext(Dispatchers.IO) { load() }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        appInstance.logger.error("UI", "$label 刷新失败", e)
+        if (!isFinishing && !isDestroyed) showSnackbar("$label 刷新失败，请稍后重试")
+        null
+    }
+
     private fun refreshRoomsStatusAsync(showToast: Boolean = false) {
         val seq = ++roomsRefreshSeq
         lifecycleScope.launch {
-            val previews = withContext(Dispatchers.IO) { appInstance.engine.fetchRoomsLivePreview() }
+            val previews = loadForRefresh("直播间") { appInstance.engine.fetchRoomsLivePreview() } ?: return@launch
             if (seq != roomsRefreshSeq) return@launch
             lastLiveMap = previews.associateBy { it.roomId }
             renderRoomsList()
@@ -1550,7 +1581,7 @@ class MainActivity : AppCompatActivity() {
 
         if (cfg.rooms.isEmpty()) {
             val empty = TextView(this).apply {
-                text = "暂无监控直播间，点击下方「+ 添加直播间」"
+                text = "点右上角加号添加房间"
                 setTextColor(getColor(R.color.text_muted))
                 textSize = 13f
                 setPadding(8, 12, 8, 16)
@@ -1638,7 +1669,8 @@ class MainActivity : AppCompatActivity() {
             }
 
             val titleText = active?.roomTitle?.ifBlank { live?.title.orEmpty() } ?: live?.title.orEmpty()
-            tvTitle.text = if (titleText.isNotEmpty()) titleText else "点击右上角刷新获取直播标题"
+            tvTitle.text = titleText
+            tvTitle.isVisible = titleText.isNotBlank()
 
             val dimAlpha = if (room.enabled) 1.0f else 0.48f
             tvAvatar.alpha = dimAlpha
@@ -1652,16 +1684,18 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
+            val replayTrack = cfg.recordVideo && cfg.replayMinutes > 0 && room.recordVideo
             bindRoomTrackChip(
                 chip = chipDanmaku,
                 room = room,
-                roomTrackEnabled = room.recordDanmaku,
-                globalTrackEnabled = cfg.recordDanmaku,
+                roomTrackEnabled = room.recordDanmaku || replayTrack,
+                globalTrackEnabled = cfg.recordDanmaku || replayTrack,
                 globalOffLabel = "弹幕 XML",
             ) { enabled ->
                 copy(recordDanmaku = enabled)
             }
 
+            chipDanmaku.isEnabled = !replayTrack
             bindRoomTrackChip(
                 chip = chipVideo,
                 room = room,
@@ -1705,14 +1739,14 @@ class MainActivity : AppCompatActivity() {
             chip.isChecked = false
             chip.alpha = if (room.enabled) 0.45f else 0.3f
             chip.setOnClickListener {
-                showSnackbar("全局「$globalOffLabel」已关闭，请先在录制预设打开")
+                showSnackbar("全局「$globalOffLabel」已关闭", "录制参数") { btnParams.performClick() }
             }
         } else {
             chip.isCheckable = true
             chip.isChecked = roomTrackEnabled
             chip.alpha = if (room.enabled) 1.0f else 0.45f
             chip.setOnCheckedChangeListener { _, checked ->
-                updateRoomConfig(room.roomId) { change(checked) }
+                if (updateRoomConfig(room.roomId) { change(checked) }) renderRoomsList()
             }
         }
     }
@@ -1732,13 +1766,13 @@ class MainActivity : AppCompatActivity() {
         if (activeSession != null) {
             items += SheetHelper.ActionItem(
                 iconRes = R.drawable.ic_cut,
-                label = "中途截断生成文件",
+                label = "截断",
                 hint = when {
                     activeSession.isCutting -> "该直播间正在切段"
-                    !activeSession.canCut(CutMode.BOTH_SYNC) -> "等待录制轨道就绪"
+                    !activeSession.canCut(CutMode.BOTH_SYNC) && !activeSession.canCut(CutMode.DANMAKU_SNAPSHOT) -> "等待录制轨道就绪"
                     else -> "保存当前录制进度"
                 },
-                enabled = activeSession.canCut(CutMode.BOTH_SYNC),
+                enabled = activeSession.canCut(CutMode.BOTH_SYNC) || activeSession.canCut(CutMode.DANMAKU_SNAPSHOT),
             ) {
                 openCutOptionsForSession(activeSession, fromFilesTab = false)
             }
@@ -1771,9 +1805,9 @@ class MainActivity : AppCompatActivity() {
                     iconRes = R.drawable.ic_copy,
                     label = "复制房间号",
                 ) {
-                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    cm.setPrimaryClip(ClipData.newPlainText("bili_room_id", room.roomId.toString()))
-                    showSnackbar("已复制房间号 ${room.roomId}")
+                    if (copyClip(ClipData.newPlainText("bili_room_id", room.roomId.toString()))) {
+                        showSnackbar("已复制房间号 ${room.roomId}")
+                    }
                 },
                 SheetHelper.ActionItem(
                     iconRes = R.drawable.ic_delete,
@@ -1806,7 +1840,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleHeroSplitClick() {
         val snap = appInstance.engine.snapshot.value
-        val cuttable = snap.activeSessions.filter { it.canCut(CutMode.BOTH_SYNC) }
+        val cuttable = snap.activeSessions.filter { it.canCut(CutMode.BOTH_SYNC) || it.canCut(CutMode.DANMAKU_SNAPSHOT) }
         if (!snap.running || cuttable.isEmpty()) {
             showSnackbar("当前没有正在录制的直播间")
             return
@@ -1816,7 +1850,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val items = mutableListOf<SheetHelper.ActionItem>()
-        items += SheetHelper.ActionItem(
+        if (cuttable.all { it.canCut(CutMode.BOTH_SYNC) }) items += SheetHelper.ActionItem(
             iconRes = R.drawable.ic_cut,
             label = "全部直播间同步截断（${cuttable.size} 场）",
             hint = "为各房间当前可用的轨道切段",
@@ -1846,12 +1880,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun openCutOptionsForSession(selected: ActiveSessionInfo, fromFilesTab: Boolean) {
         val session = appInstance.engine.snapshot.value.activeSessions.firstOrNull { it.roomId == selected.roomId }
-        if (session == null || !session.canCut(CutMode.BOTH_SYNC)) {
+        if (session == null || (!session.canCut(CutMode.BOTH_SYNC) && !session.canCut(CutMode.DANMAKU_SNAPSHOT))) {
             showSnackbar(if (session?.isCutting == true) "该直播间正在切段" else "当前录制轨道尚未就绪")
             return
         }
         val displayName = session.userName.ifBlank { "房间 ${session.roomId}" }
-        val hasVideoReady = session.videoReady
+        val hasVideoReady = session.canCut(CutMode.VIDEO_ONLY)
         val hasDanmaku = session.danmakuReady
 
         if (hasVideoReady && !hasDanmaku) {
@@ -1877,7 +1911,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         if (hasDanmaku) {
-            items += SheetHelper.ActionItem(
+            if (session.canCut(CutMode.DANMAKU_SPLIT)) items += SheetHelper.ActionItem(
                 iconRes = R.drawable.ic_cut,
                 label = if (hasVideoReady) "仅切段弹幕 XML" else "截断弹幕并开启新段",
                 hint = "生成当前分段 XML，后续弹幕写入新段并重新计时",
@@ -1908,7 +1942,7 @@ class MainActivity : AppCompatActivity() {
 
         SheetHelper.showActionSheet(
             context = this,
-            title = "中途截断生成文件",
+            title = "截断",
             subtitle = subtitle,
             items = items,
         )
@@ -2124,6 +2158,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderAccountStateUi(cookies: Map<String, String>) {
+        val name = when (cookieAuthState) {
+            CookieAuthState.ANONYMOUS, CookieAuthState.INVALID -> "匿名"
+            else -> verifiedUname.ifBlank { cookies["DedeUserID"].orEmpty().ifBlank { "待校验" } }
+        }
+        findViewById<TextView>(R.id.tvAccountName).text = "B 站账号 · $name"
+        findViewById<TextView>(R.id.tvAccountSummary).text = when (cookieAuthState) {
+            CookieAuthState.VERIFIED -> "已登录 · 原画"
+            CookieAuthState.INVALID -> "登录失效 · 重新登录"
+            CookieAuthState.LOCAL_UNVERIFIED, CookieAuthState.NETWORK_ERROR -> "凭证待校验"
+            CookieAuthState.ANONYMOUS -> "未登录 · 登录解锁原画"
+        }
+        updateQualityLink(appInstance.configStore.loadConfig())
         val uidStr = (verifiedMid.takeIf { it > 0L }?.toString() ?: cookies["DedeUserID"]).orEmpty().ifBlank { "未知" }
         when (cookieAuthState) {
             CookieAuthState.ANONYMOUS -> {
@@ -2134,11 +2180,7 @@ class MainActivity : AppCompatActivity() {
                 tvAccountBadge.text = "未登录"
                 tvAccountBadge.backgroundTintList = ColorStateList.valueOf(getColor(R.color.bg_surface_3))
                 tvAccountBadge.setTextColor(getColor(R.color.text_secondary))
-                tvCookieStatus.text = "可直接录弹幕、SC 与表情；观众昵称脱敏，视频多为「超清 250」"
-                tvCapNickname.text = "脱敏"
-                tvCapNickname.setTextColor(getColor(R.color.text_muted))
-                tvCapQuality.text = "超清 250"
-                tvCapQuality.setTextColor(getColor(R.color.text_muted))
+                tvCookieStatus.text = "登录可请求原画和完整昵称"
                 layoutAccountActions.visibility = View.GONE
                 cardQrLogin.visibility = View.VISIBLE
             }
@@ -2151,10 +2193,6 @@ class MainActivity : AppCompatActivity() {
                 tvAccountBadge.backgroundTintList = ColorStateList.valueOf(getColor(R.color.status_error_bg))
                 tvAccountBadge.setTextColor(getColor(R.color.status_error))
                 tvCookieStatus.text = authStatusMsg.ifBlank { "Cookie 已失效，当前已回退匿名权限，请重新扫码登录" }
-                tvCapNickname.text = "脱敏"
-                tvCapNickname.setTextColor(getColor(R.color.text_muted))
-                tvCapQuality.text = "超清 250"
-                tvCapQuality.setTextColor(getColor(R.color.text_muted))
                 layoutAccountActions.visibility = View.VISIBLE
                 cardQrLogin.visibility = View.VISIBLE
             }
@@ -2167,10 +2205,6 @@ class MainActivity : AppCompatActivity() {
                 tvAccountBadge.backgroundTintList = ColorStateList.valueOf(getColor(R.color.status_warn_bg))
                 tvAccountBadge.setTextColor(getColor(R.color.status_warn))
                 tvCookieStatus.text = "UID $uidStr · ${authStatusMsg.ifBlank { "校验时网络不可达，可稍后重试" }}"
-                tvCapNickname.text = "完整"
-                tvCapNickname.setTextColor(getColor(R.color.status_live))
-                tvCapQuality.text = "原画 10000"
-                tvCapQuality.setTextColor(getColor(R.color.status_live))
                 layoutAccountActions.visibility = View.VISIBLE
                 cardQrLogin.visibility = View.GONE
             }
@@ -2183,10 +2217,6 @@ class MainActivity : AppCompatActivity() {
                 tvAccountBadge.backgroundTintList = ColorStateList.valueOf(getColor(R.color.color_secondary_container))
                 tvAccountBadge.setTextColor(getColor(R.color.color_on_secondary_container))
                 tvCookieStatus.text = "UID $uidStr · 可请求原画 / 蓝光，建议点击「在线校验」确认有效"
-                tvCapNickname.text = "完整"
-                tvCapNickname.setTextColor(getColor(R.color.status_live))
-                tvCapQuality.text = "原画 10000"
-                tvCapQuality.setTextColor(getColor(R.color.status_live))
                 layoutAccountActions.visibility = View.VISIBLE
                 cardQrLogin.visibility = View.GONE
             }
@@ -2199,10 +2229,6 @@ class MainActivity : AppCompatActivity() {
                 tvAccountBadge.backgroundTintList = ColorStateList.valueOf(getColor(R.color.status_live_bg))
                 tvAccountBadge.setTextColor(getColor(R.color.status_live))
                 tvCookieStatus.text = "UID $uidStr · ${authStatusMsg.ifBlank { "已登录，可请求原画 / 蓝光" }}"
-                tvCapNickname.text = "完整"
-                tvCapNickname.setTextColor(getColor(R.color.status_live))
-                tvCapQuality.text = "原画 10000"
-                tvCapQuality.setTextColor(getColor(R.color.status_live))
                 layoutAccountActions.visibility = View.VISIBLE
                 cardQrLogin.visibility = View.GONE
             }
@@ -2298,7 +2324,9 @@ class MainActivity : AppCompatActivity() {
         qrJob?.cancel()
         qrJob = null
         btnStartQr.isEnabled = true
-        btnStartQr.text = "生成二维码"
+        btnStartQr.text = "扫码登录"
+        currentQrBitmap = null
+        ivQrCode.setImageDrawable(null)
         btnCancelQr.visibility = View.GONE
         qrActionsRow.visibility = View.GONE
         layoutQrContainer.visibility = View.GONE
@@ -2369,15 +2397,15 @@ class MainActivity : AppCompatActivity() {
         val seq = ++filesRefreshSeq
         lastFilesRenderMs = System.currentTimeMillis()
         lifecycleScope.launch {
-            val data = withContext(Dispatchers.IO) {
+            val data = loadForRefresh("文件") {
                 val xmlFiles = appInstance.engine.listRecordedFiles()
                 val videoFiles = appInstance.engine.listRecordedVideos()
                 val freeBytes = runCatching {
                     StatFs(appInstance.configStore.videoDir.absolutePath).availableBytes
                 }.getOrDefault(-1L)
                 Triple(xmlFiles, videoFiles, freeBytes)
-            }
-            if (seq != filesRefreshSeq || isFinishing || isDestroyed) return@launch
+            } ?: return@launch
+            if (seq != filesRefreshSeq || selectedNavId != R.id.nav_files || isFinishing || isDestroyed) return@launch
             val (xmlFiles, videoFiles, freeBytes) = data
             tvStorageFree.text = if (freeBytes >= 0L) "可用 ${formatStorageSpace(freeBytes)}" else "可用 --"
             val active = appInstance.engine.snapshot.value.activeSessions
@@ -2453,16 +2481,7 @@ class MainActivity : AppCompatActivity() {
             xmlEntries.filter { it.absolutePath !in blockedPaths }
         }
 
-        tvActiveFilesHint.text = when {
-            fileSelectionMode -> "可切换上方标签跨页勾选视频与弹幕，支持批量导出或一次分享多个文件"
-            showVideo -> if (snapshot.remuxingCount > 0) {
-                "正在后台封装 MP4 · 队列 ${snapshot.remuxingCount} 段 · FLV 存下载 / MP4 存相册"
-            } else {
-                "MP4 可直接存入相册 Movies/BiliDanmaku/ · FLV 导出到 Download/BiliDanmaku/ · 长按卡片可多选"
-            }
-            else -> "XML 导出到 Download/BiliDanmaku/ · 可直接分享给弹幕压制工具 · 长按卡片可多选"
-        }
-
+        searchableFiles = xmlFiles.map { File(it.absolutePath) }
         if (!fileSelectionMode) {
             activeSessions.filter { if (showVideo) it.videoEnabled else it.danmakuEnabled }.forEach { session ->
                 filesContainer.addView(buildActiveStagingCard(session, showVideo, effectiveCfg.videoSplitSizeMb, snapshot.startedAtMs))
@@ -2496,7 +2515,6 @@ class MainActivity : AppCompatActivity() {
                     roomTitle = item.roomTitle,
                     videoFormat = null,
                     remuxing = false,
-                    xmlItem = item,
                 )
             }
         }
@@ -2550,7 +2568,11 @@ class MainActivity : AppCompatActivity() {
                 session.videoLastError.takeIf { it.isNotBlank() }?.take(100),
             ).joinToString("\n")
 
-            if (session.videoRecording) {
+            if (session.replayMinutes>0) {
+                tvDetail.text = roomLabel+"\n弹幕全量保存 · 仅保留最近 "+session.replayMinutes+" 分钟视频"
+                pbSegment.visibility = View.GONE
+                layoutActions.visibility = View.GONE
+            } else if (session.videoRecording) {
                 pbSegment.visibility = View.VISIBLE
                 val splitBytes = max(1L, splitMb.toLong() * 1024L * 1024L)
                 pbSegment.progress = ((session.videoSegmentBytes.toDouble() / splitBytes) * 1000.0).toInt().coerceIn(0, 1000)
@@ -2581,11 +2603,12 @@ class MainActivity : AppCompatActivity() {
             tvDetail.text = listOfNotNull(
                 roomLabel,
                 countLine,
-                "录制中可随时切段或导出快照，下播/停止后自动收尾",
+                if (session.replayMinutes>0) "回溯期间全量保留弹幕，支持导出快照" else "录制中可随时切段或导出快照，下播/停止后自动收尾",
                 session.lastError.takeIf { it.isNotBlank() }?.take(100),
             ).joinToString("\n")
             pbSegment.visibility = View.GONE
             layoutActions.visibility = View.VISIBLE
+            btnPrimary.visibility = if (session.replayMinutes>0) View.GONE else View.VISIBLE
             btnPrimary.isEnabled = session.canCut(CutMode.DANMAKU_SPLIT)
             btnPrimary.text = if (session.isCutting) "正在切段…" else "切段生成 XML"
             btnPrimary.setOnClickListener {
@@ -2610,7 +2633,6 @@ class MainActivity : AppCompatActivity() {
         roomTitle: String,
         videoFormat: String?,
         remuxing: Boolean,
-        xmlItem: RecordedFileInfo? = null,
     ) {
         val card = layoutInflater.inflate(R.layout.item_xml_file_card, filesContainer, false)
         val cardRoot = card.findViewById<MaterialCardView>(R.id.cardFileRoot)
@@ -2620,7 +2642,8 @@ class MainActivity : AppCompatActivity() {
         val pbRemux = card.findViewById<LinearProgressIndicator>(R.id.pbFileRemuxIndet)
         val tvTitle = card.findViewById<TextView>(R.id.tvFileTitle)
         val tvMeta = card.findViewById<TextView>(R.id.tvFileMeta)
-        val tvName = card.findViewById<TextView>(R.id.tvFileName)
+        val sparkline = card.findViewById<MiniSparklineView>(R.id.miniSparkline)
+        val btnRecap = card.findViewById<MaterialButton>(R.id.btnFileRecap)
         val btnMore = card.findViewById<MaterialButton>(R.id.btnFileMore)
         val layoutActions = card.findViewById<View>(R.id.layoutFileActions)
         val tvRemuxing = card.findViewById<TextView>(R.id.tvFileRemuxing)
@@ -2665,7 +2688,12 @@ class MainActivity : AppCompatActivity() {
             fmtDate.format(Date(modifiedAt)),
             formatFileSize(size),
         ).joinToString(" · ")
-        tvName.text = file.name
+        btnRecap.isVisible = !isVideo && !remuxing
+        if (!isVideo && !fileSelectionMode) {
+            sparkline.isVisible = true
+            sparkline.bind(file, size, modifiedAt)
+            sparkline.setOnClickListener { openXmlAnalysisFile(file) }
+        }
 
         if (remuxing) {
             btnMore.isEnabled = false
@@ -2681,37 +2709,24 @@ class MainActivity : AppCompatActivity() {
             btnSecondary.visibility = View.VISIBLE
 
             if (isVideo) {
-                btnPrimary.text = "播放"
-                btnPrimary.setIconResource(R.drawable.ic_play)
-                btnPrimary.setOnClickListener { playVideoFile(file) }
-                if (isFlv) {
-                    btnSecondary.text = "转 MP4"
-                    btnSecondary.setIconResource(R.drawable.ic_convert)
-                    btnSecondary.backgroundTintList = ColorStateList.valueOf(getColor(R.color.color_secondary_container))
-                    btnSecondary.setTextColor(getColor(R.color.color_on_secondary_container))
-                    btnSecondary.iconTint = ColorStateList.valueOf(getColor(R.color.color_on_secondary_container))
-                    btnSecondary.strokeWidth = 0
-                    btnSecondary.setOnClickListener { remuxRecordedVideo(file) }
-                } else {
-                    btnSecondary.text = "存到相册"
-                    btnSecondary.setIconResource(R.drawable.ic_export)
-                    styleOutlinedFileSecondaryButton(btnSecondary)
-                    btnSecondary.setOnClickListener { exportRecordedFile(file, isVideo = true) }
+                btnPrimary.text = if (isFlv) "转 MP4" else "存相册"
+                btnPrimary.setIconResource(if (isFlv) R.drawable.ic_convert else R.drawable.ic_export)
+                btnPrimary.setOnClickListener {
+                    if (isFlv) remuxRecordedVideo(file) else exportRecordedFile(file, true)
+                }
+                btnSecondary.text = if (isFlv) "导出" else "分享"
+                btnSecondary.setIconResource(if (isFlv) R.drawable.ic_export else R.drawable.ic_share)
+                btnSecondary.setOnClickListener {
+                    if (isFlv) exportRecordedFile(file, true) else shareRecordedFile(file, true)
                 }
             } else {
-                btnPrimary.text = "预览"
-                btnPrimary.setIconResource(R.drawable.ic_danmaku)
-                btnPrimary.setOnClickListener {
-                    if (xmlItem != null) previewXmlFile(xmlItem)
-                }
-                btnSecondary.text = "导出"
-                btnSecondary.setIconResource(R.drawable.ic_export)
-                styleOutlinedFileSecondaryButton(btnSecondary)
-                btnSecondary.setOnClickListener { exportRecordedFile(file, isVideo = false) }
+                btnPrimary.setOnClickListener { openXmlAnalysisFile(file) }
+                btnSecondary.setOnClickListener { openXmlAnalysisFile(file, clip = true) }
+                btnRecap.setOnClickListener { openXmlAnalysisFile(file, recap = true) }
             }
 
             btnMore.setOnClickListener {
-                showFileMenuSheet(file, cleanTitle, size, isVideo, isFlv)
+                showFileMenuSheet(file, cleanTitle, size, isVideo)
             }
         }
 
@@ -2756,12 +2771,14 @@ class MainActivity : AppCompatActivity() {
                 updateFileSelectionUi()
             }
         } else {
-            cardRoot.setOnClickListener(null)
-            cardRoot.isClickable = false
+            if (isVideo && !remuxing) cardRoot.setOnClickListener { playVideoFile(file) }
             if (!remuxing) {
                 cardRoot.setOnLongClickListener {
                     enterFileSelectionMode(initialEntry = entry)
                     true
+                }
+                for (child in listOf(sparkline, btnPrimary, btnSecondary, btnRecap, btnMore)) {
+                    child.setOnLongClickListener { cardRoot.performLongClick() }
                 }
             } else {
                 cardRoot.setOnLongClickListener(null)
@@ -2808,7 +2825,8 @@ class MainActivity : AppCompatActivity() {
         btnToggleFileSelect.isEnabled = !batchOperationRunning
         btnToggleFileSelect.text = if (activeBatch) "完成" else "多选"
 
-        btnRefreshFiles.isEnabled = !batchOperationRunning
+        tvStorageFree.isEnabled = !batchOperationRunning
+        findViewById<View>(R.id.quickSearch).isEnabled = !activeBatch
         btnFilterDanmaku.isEnabled = !batchOperationRunning
         btnFilterVideo.isEnabled = !batchOperationRunning
 
@@ -2845,8 +2863,6 @@ class MainActivity : AppCompatActivity() {
         btnBatchExport.isEnabled = hasSelection
         btnBatchShare.isEnabled = hasSelection
         btnBatchDelete.isEnabled = hasSelection
-        btnBatchExport.text = if (selectedCount > 0) "导出 ($selectedCount)" else "导出"
-        btnBatchShare.text = if (selectedCount > 0) "分享 ($selectedCount)" else "分享"
     }
 
     private fun needsLegacyStoragePermission(): Boolean =
@@ -2857,14 +2873,23 @@ class MainActivity : AppCompatActivity() {
         kind: LegacyStorageRequests.Kind,
         entries: List<BatchFileEntry> = emptyList(),
         bitmap: Bitmap? = null,
+        assSource: File? = null,
     ) {
         val requests = appInstance.legacyStorageRequests
         try {
-            if (!requests.begin(kind, entries, bitmap)) return
+            if (!requests.begin(kind, entries, bitmap, assSource)) return
             updateFileSelectionUi()
             legacyStorageLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         } catch (err: Exception) {
-            runCatching { requests.consume()?.qr?.delete() }
+            runCatching {
+                requests.consume()?.let { consumed ->
+                    consumed.qr?.delete()
+                    consumed.assFile?.let { f ->
+                        f.delete()
+                        f.parentFile?.delete()
+                    }
+                }
+            }
             updateFileSelectionUi()
             showSnackbar("无法请求存储权限：${err.message}")
         }
@@ -2972,24 +2997,34 @@ class MainActivity : AppCompatActivity() {
         if (!batchOperationRunning) startFileBatch(FileBatchKind.DELETE, entries)
     }
 
-    private fun styleOutlinedFileSecondaryButton(btn: MaterialButton) {
-        val density = resources.displayMetrics.density
-        btn.backgroundTintList = ColorStateList.valueOf(android.graphics.Color.TRANSPARENT)
-        btn.setTextColor(getColor(R.color.text_primary))
-        btn.iconTint = ColorStateList.valueOf(getColor(R.color.text_secondary))
-        btn.strokeWidth = (1 * density).toInt().coerceAtLeast(1)
-        btn.strokeColor = ColorStateList.valueOf(getColor(R.color.border_outline))
-    }
-
     private fun showFileMenuSheet(
         file: File,
         title: String,
         size: Long,
         isVideo: Boolean,
-        isFlv: Boolean,
     ) {
         val extLabel = file.extension.uppercase(Locale.ROOT).ifBlank { "FILE" }
-        val items = mutableListOf(
+        val items = mutableListOf<SheetHelper.ActionItem>()
+        if (!isVideo) {
+            items += SheetHelper.ActionItem(
+                iconRes = R.drawable.ic_export,
+                label = "导出 XML",
+            ) { exportRecordedFile(file, false) }
+            items += SheetHelper.ActionItem(R.drawable.ic_lan_transfer, "局域网单场分享") {
+                if (LanConnectService.active) {
+                    showSnackbar("请先断开当前共享，再选择单场")
+                } else {
+                    startActivity(Intent(this, ConnectActivity::class.java).putExtra(LanConnectService.SINGLE_XML, file.name))
+                }
+            }
+            items += SheetHelper.ActionItem(
+                iconRes = R.drawable.ic_convert,
+                label = "一键转 ASS 字幕",
+            ) {
+                openAssExportForFile(file, preloadedDoc = null, clipMoment = null)
+            }
+        }
+        items += listOf(
             SheetHelper.ActionItem(
                 iconRes = R.drawable.ic_share,
                 label = "分享",
@@ -2998,19 +3033,11 @@ class MainActivity : AppCompatActivity() {
             },
             SheetHelper.ActionItem(
                 iconRes = R.drawable.ic_open_external,
-                label = "用其他应用打开",
+                label = if (isVideo) "播放" else "用其他应用打开",
             ) {
                 if (isVideo) playVideoFile(file) else openXmlExternal(file)
             },
         )
-        if (isFlv) {
-            items += SheetHelper.ActionItem(
-                iconRes = R.drawable.ic_export,
-                label = "导出 FLV 到下载",
-            ) {
-                exportRecordedFile(file, isVideo = true)
-            }
-        }
         items += SheetHelper.ActionItem(
             iconRes = R.drawable.ic_delete,
             label = "删除文件",
@@ -3024,7 +3051,7 @@ class MainActivity : AppCompatActivity() {
             ) {
                 lifecycleScope.launch {
                     val deleted = if (isVideo) appInstance.engine.deleteRecordedVideo(file)
-                    else withContext(Dispatchers.IO) { file.delete() }
+                    else withContext(Dispatchers.IO) { com.mumaomeme.bilidanmaku.core.PocketSession.delete(file) }
                     showSnackbar(if (deleted) "已删除 ${file.name}" else "删除失败")
                     refreshFilesList()
                 }
@@ -3080,16 +3107,7 @@ class MainActivity : AppCompatActivity() {
             showSnackbar("文件不存在")
             return
         }
-        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "text/xml")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        try {
-            startActivity(intent)
-        } catch (_: ActivityNotFoundException) {
-            showSnackbar("没有可直接打开 XML 的应用")
-        }
+        openRecording(file, "text/xml", "没有可直接打开 XML 的应用")
     }
 
     private fun playVideoFile(file: File) {
@@ -3097,54 +3115,145 @@ class MainActivity : AppCompatActivity() {
             showSnackbar("文件不存在")
             return
         }
-        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, MediaExportHelper.videoMimeType(file))
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
+        openRecording(file, MediaExportHelper.videoMimeType(file), "没有可播放 ${file.extension.uppercase(Locale.ROOT)} 的应用")
+    }
+
+    private fun openRecording(file: File, mime: String, missing: String) {
         try {
-            startActivity(intent)
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            startActivity(Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, mime)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            })
         } catch (_: ActivityNotFoundException) {
-            showSnackbar("没有可播放 ${file.extension.uppercase(Locale.ROOT)} 的应用")
+            showSnackbar(missing)
+        } catch (e: RuntimeException) {
+            showSnackbar("无法打开文件：${e.message}")
         }
     }
 
-    private fun previewXmlFile(item: RecordedFileInfo) {
-        val file = File(item.absolutePath)
+    private fun openXmlAnalysisFile(file: File, clip: Boolean = false, recap: Boolean = false) {
         if (!file.isFile) {
             showSnackbar("文件不存在")
             return
         }
+        DanmakuSheets.showXmlAnalysisSheet(
+            openClip = clip,
+            openRecap = recap,
+            activity = this,
+            file = file,
+            rawSnippetLoader = { readXmlSnippet(file) },
+            savePocket = ::savePocketFiles,
+            fetcher = appInstance.emoteFetcher,
+            onCopySummary = { summary ->
+                if (copyClip(ClipData.newPlainText("高能时刻清单", summary))) showSnackbar("已复制高能时刻清单")
+            },
+            onOpenAssExport = { doc, clipMoment ->
+                openAssExportForFile(file, preloadedDoc = doc, clipMoment = clipMoment)
+            },
+            onDialogTracked = { confirmationDialogs.add(it) },
+            onDialogClosed = { confirmationDialogs.remove(it) },
+        )
+    }
+
+    private fun openAssExportForFile(
+        file: File,
+        preloadedDoc: DanmakuDocument?,
+        clipMoment: HighlightMoment?,
+    ) {
+        if (!file.isFile) {
+            showSnackbar("文件不存在")
+            return
+        }
+        DanmakuSheets.showAssExportSheet(
+            activity = this,
+            file = file,
+            preloadedDoc = preloadedDoc,
+            clipMoment = clipMoment,
+            emoteFetcher = appInstance.emoteFetcher,
+            onExportFile = { outFile, result ->
+                exportGeneratedAssFile(outFile, result)
+            },
+            onShareFile = { outFile, result ->
+                shareGeneratedAssFile(outFile, result)
+            },
+            onFeedback = { showSnackbar(it) },
+            onDialogTracked = { confirmationDialogs.add(it) },
+            onDialogClosed = { confirmationDialogs.remove(it) },
+        )
+    }
+
+    private fun exportGeneratedAssFile(outFile: File, result: AssConvertResult) {
+        if (needsLegacyStoragePermission()) {
+            requestLegacyStorage(LegacyStorageRequests.Kind.EXPORT_ASS, assSource = outFile)
+            return
+        }
         lifecycleScope.launch {
-            val preview = withContext(Dispatchers.IO) {
-                runCatching {
-                    val headLines = mutableListOf<String>()
-                    var hasMoreThan45 = false
-                    file.bufferedReader(StandardCharsets.UTF_8).use { reader ->
-                        var count = 0
-                        while (true) {
-                            val line = reader.readLine() ?: break
-                            if (count < 45) {
-                                headLines.add(line)
-                            } else {
-                                hasMoreThan45 = true
-                                break
-                            }
-                            count += 1
-                        }
-                    }
-                    if (!hasMoreThan45) {
-                        headLines.joinToString("\n")
-                    } else {
-                        val tailLines = readTailUtf8Lines(file, maxLines = 15, maxBytes = 16384)
-                        val head = headLines.take(25).joinToString("\n")
-                        val tail = tailLines.joinToString("\n")
-                        val sizeKb = String.format(Locale.US, "%.1f KB", file.length() / 1024.0)
-                        "$head\n\n... (文件共 $sizeKb，仅预览首 25 行与末 ${tailLines.size} 行) ...\n\n$tail"
-                    }
-                }.getOrElse { "读取失败: ${it.message}" }
+            val msg = try {
+                val savedPath = withContext(Dispatchers.IO) {
+                    MediaExportHelper.exportAssToDownloads(this@MainActivity, outFile)
+                }
+                val total = result.commentCount + result.scCount
+                val emoteSuffix = if (result.renderedVectorEmoteCount > 0) {
+                    " · 含 ${result.renderedVectorEmoteCount} 个矢量表情"
+                } else {
+                    ""
+                }
+                "已导出 $total 条弹幕至 $savedPath$emoteSuffix"
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (err: Exception) {
+                "导出 ASS 失败：${err.message}"
             }
-            SheetHelper.showXmlPreviewSheet(this@MainActivity, item.name, preview)
+            showSnackbar(msg)
+        }
+    }
+
+    private fun shareGeneratedAssFile(outFile: File, result: AssConvertResult) {
+        try {
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", outFile)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = MediaExportHelper.ASS_SHARE_MIME_TYPE
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, outFile.name)
+                clipData = ClipData.newRawUri(outFile.name, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(intent, "分享 ASS 弹幕字幕"))
+            val total = result.commentCount + result.scCount
+            val emoteNote = if (result.renderedVectorEmoteCount > 0) "（含 ${result.renderedVectorEmoteCount} 个矢量表情）" else ""
+            Toast.makeText(this, "已生成 ${outFile.name}（$total 条弹幕$emoteNote）", Toast.LENGTH_SHORT).show()
+        } catch (_: ActivityNotFoundException) {
+            showSnackbar("没有找到可接收 ASS 字幕的应用")
+        } catch (err: RuntimeException) {
+            showSnackbar("分享失败：${err.message ?: err.javaClass.simpleName}")
+        }
+    }
+
+    private fun readXmlSnippet(file: File): String {
+        val headLines = mutableListOf<String>()
+        var hasMoreThan45 = false
+        file.bufferedReader(StandardCharsets.UTF_8).use { reader ->
+            var count = 0
+            while (true) {
+                val line = reader.readLine() ?: break
+                if (count < 45) {
+                    headLines.add(line)
+                } else {
+                    hasMoreThan45 = true
+                    break
+                }
+                count += 1
+            }
+        }
+        return if (!hasMoreThan45) {
+            headLines.joinToString("\n")
+        } else {
+            val tailLines = readTailUtf8Lines(file, maxLines = 15, maxBytes = 16384)
+            val head = headLines.take(25).joinToString("\n")
+            val tail = tailLines.joinToString("\n")
+            val sizeKb = String.format(Locale.US, "%.1f KB", file.length() / 1024.0)
+            "$head\n\n... (文件共 $sizeKb，仅预览首 25 行与末 ${tailLines.size} 行) ...\n\n$tail"
         }
     }
 
@@ -3221,7 +3330,8 @@ class MainActivity : AppCompatActivity() {
             }
             updateDirtyBanner(appInstance.engine.snapshot.value)
             syncAllControlsFromConfig(updated)
-            if (updated.recordDanmaku != current.recordDanmaku || updated.recordVideo != current.recordVideo) {
+            if (updated.recordDanmaku != current.recordDanmaku || updated.recordVideo != current.recordVideo ||
+                updated.replayMinutes != current.replayMinutes) {
                 renderRoomsList()
             }
             if (showSaveFeedback) {
@@ -3256,40 +3366,37 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun updateQualityLink(cfg: AppConfig) {
+        paramsSheet.child<View>(R.id.btnUnlockQuality).isVisible = cfg.recordVideo && cfg.videoQualityQn >= 400 &&
+            cookieAuthState in listOf(CookieAuthState.ANONYMOUS, CookieAuthState.INVALID)
+    }
+
     private fun syncAllControlsFromConfig(cfgOverride: AppConfig? = null) {
         val cfg = cfgOverride ?: appInstance.configStore.loadConfig()
         syncingUiControls = true
 
-        // Overview preset tiles
-        swQuickDanmaku.isChecked = cfg.recordDanmaku
-        cardPresetDanmaku.contentDescription = "弹幕 XML 录制，当前已${if (cfg.recordDanmaku) "开启" else "关闭"}"
-        tileIconDanmaku.backgroundTintList = ColorStateList.valueOf(
-            getColor(if (cfg.recordDanmaku) R.color.color_primary_container else R.color.bg_surface_3)
-        )
-        ivPresetDanmaku.imageTintList = ColorStateList.valueOf(
-            getColor(if (cfg.recordDanmaku) R.color.color_primary else R.color.text_muted)
-        )
-
-        swQuickVideo.isChecked = cfg.recordVideo
-        cardPresetVideo.contentDescription = "直播视频录制，当前已${if (cfg.recordVideo) "开启" else "关闭"}"
-        tileIconVideo.backgroundTintList = ColorStateList.valueOf(
-            getColor(if (cfg.recordVideo) R.color.color_primary_container else R.color.bg_surface_3)
-        )
-        ivPresetVideo.imageTintList = ColorStateList.valueOf(
-            getColor(if (cfg.recordVideo) R.color.color_primary else R.color.text_muted)
-        )
-
+        val rolling = cfg.recordVideo && cfg.replayMinutes > 0
         val qualityShort = videoQualityName(cfg.videoQualityQn)
-        val fmtShort = cfg.videoOutputFormat.uppercase(Locale.ROOT)
-        tvQuickVideoSub.text = if (!cfg.recordVideo) "已关闭" else "$qualityShort · $fmtShort"
-        layoutVideoFormatRow.visibility = if (cfg.recordVideo) View.VISIBLE else View.GONE
+        swQuickDanmaku.isChecked = cfg.recordDanmaku || rolling
+        swQuickDanmaku.isEnabled = !rolling
+        swQuickDanmaku.text = if (rolling) "弹幕 XML · 全量保留" else "弹幕 XML"
+        swQuickVideo.isChecked = cfg.recordVideo
+        layoutVideoFormatRow.isVisible = cfg.recordVideo
+        segQuickFormat.isVisible = !rolling
         segQuickFormat.check(if (cfg.videoOutputFormat == "mp4") R.id.btnQuickFmtMp4 else R.id.btnQuickFmtFlv)
-        btnQuickQuality.text = qualityShort
-        tvPresetHint.text = when {
-            !cfg.recordVideo -> "只录弹幕 XML · 打开「直播视频」后可选择 FLV / MP4"
-            cfg.videoOutputFormat == "flv" -> "FLV 边录边写，断电或被杀也不会损坏；之后可一键无损转 MP4"
-            else -> "每段录完后在本机无损封装为 MP4，可直接存入相册"
+        segReplay.check(when (cfg.replayMinutes) {
+            3 -> R.id.btnReplay3
+            5 -> R.id.btnReplay5
+            else -> R.id.btnFull
+        })
+        btnQuickQuality.text = "清晰度 · $qualityShort"
+        btnParams.text = when {
+            rolling -> "$qualityShort · 回溯 ${cfg.replayMinutes} 分钟"
+            cfg.recordVideo -> "$qualityShort · ${cfg.videoOutputFormat.uppercase(Locale.ROOT)} · 全量"
+            cfg.recordDanmaku -> "仅弹幕"
+            else -> "选择录制内容"
         }
+        updateQualityLink(cfg)
 
         // Settings form
         swRecordSc.isChecked = cfg.recordSc
@@ -3297,7 +3404,7 @@ class MainActivity : AppCompatActivity() {
         swRecordGuard.isChecked = cfg.recordGuardAsGift
         tvVideoQualityVal.text = "$qualityShort ${cfg.videoQualityQn}"
 
-        val isMp4Mode = cfg.videoOutputFormat == "mp4"
+        val isMp4Mode = cfg.videoOutputFormat == "mp4" && !rolling
         swKeepFlvAfterRemux.isChecked = cfg.videoKeepFlvAfterRemux
         swKeepFlvAfterRemux.isEnabled = isMp4Mode
         rowKeepFlv.alpha = if (isMp4Mode) 1.0f else 0.45f
@@ -3357,6 +3464,8 @@ class MainActivity : AppCompatActivity() {
         val tvConsole = view.findViewById<TextView>(R.id.tvDiagLogs)
         val swAutoScroll = view.findViewById<MaterialSwitch>(R.id.swDiagLogAutoScroll)
 
+        diagCrash = appInstance.crashLog.read()?.let { "【上次崩溃】\n$it\n\n【运行日志】\n" }
+        if (diagCrash != null) swAutoScroll.isChecked = false
         cgLevel.check(
             when (logFilter) {
                 LogFilter.WARN -> R.id.chipDiagLogWarn
@@ -3375,15 +3484,14 @@ class MainActivity : AppCompatActivity() {
         }
         btnCopy.setOnClickListener {
             val logs = diagnosticLogsForExport() ?: return@setOnClickListener
-            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("bili_danmaku_logs", logs))
+            if (!copyClip(ClipData.newPlainText("bili_danmaku_logs", logs))) return@setOnClickListener
             Toast.makeText(this, "已复制诊断日志", Toast.LENGTH_SHORT).show()
         }
         btnShare.setOnClickListener {
             val logs = diagnosticLogsForExport() ?: return@setOnClickListener
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
-                putExtra(Intent.EXTRA_SUBJECT, "B站直播录制诊断日志")
+                putExtra(Intent.EXTRA_SUBJECT, "口袋切片机诊断日志")
                 putExtra(Intent.EXTRA_TEXT, logs)
             }
             runCatching {
@@ -3395,11 +3503,13 @@ class MainActivity : AppCompatActivity() {
         btnClear.setOnClickListener {
             showConfirmSheet(
                 title = "清空运行日志？",
-                message = "将清空内存与磁盘日志（含历史轮转日志，不影响已录制的弹幕或视频）。",
+                message = "将清空上次崩溃记录与运行日志（含历史轮转日志，不影响已录制的弹幕或视频）。",
                 confirmText = "清空",
                 destructive = true,
             ) {
-                val clearedDisk = appInstance.logger.clearRecentLogs()
+                val clearedDisk = appInstance.logger.clearRecentLogs() and appInstance.crashLog.clear()
+                diagCrash = appInstance.crashLog.read()
+                renderDiagnosticLogsContent(appInstance.logger.recentLogs.value)
                 Toast.makeText(
                     this,
                     if (clearedDisk) "已清空全部运行日志" else "已清空界面日志，但部分磁盘旧日志清除失败",
@@ -3411,6 +3521,7 @@ class MainActivity : AppCompatActivity() {
 
         dialog.setOnDismissListener {
             if (diagnosticLogsDialog === dialog) {
+                diagCrash = null
                 diagnosticLogsDialog = null
                 diagTvLogs = null
                 diagSvLogs = null
@@ -3441,8 +3552,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun diagnosticLogsForExport(): String? =
-        filteredDiagnosticLogs(appInstance.logger.recentLogs.value).takeIf { it.isNotEmpty() }
-            ?.joinToString("\n", transform = DiagnosticLogRedactor::redact)
+        (diagCrash.orEmpty() + filteredDiagnosticLogs(appInstance.logger.recentLogs.value)
+            .joinToString("\n", transform = DiagnosticLogRedactor::redact))
+            .take(96 * 1024).takeIf { it.isNotBlank() }
 
     private fun renderDiagnosticLogsContent(lines: List<String>) {
         if (diagnosticLogsDialog?.isShowing != true) return
@@ -3450,14 +3562,14 @@ class MainActivity : AppCompatActivity() {
         val svConsole = diagSvLogs ?: return
         val swAutoScroll = diagSwAutoScroll ?: return
         val filtered = filteredDiagnosticLogs(lines).map(DiagnosticLogRedactor::redact)
-        diagExportButtons.forEach { it.isEnabled = filtered.isNotEmpty() }
+        diagExportButtons.forEach { it.isEnabled = diagCrash != null || filtered.isNotEmpty() }
 
         if (filtered.isEmpty()) {
-            tvConsole.text = if (lines.isEmpty()) "暂无日志" else "当前筛选下暂无日志"
+            tvConsole.text = diagCrash.orEmpty() + if (lines.isEmpty()) "暂无日志" else "当前筛选下暂无日志"
             return
         }
 
-        val sb = SpannableStringBuilder()
+        val sb = SpannableStringBuilder(diagCrash.orEmpty())
         val timeColor = getColor(R.color.log_text_time)
         val infoColor = getColor(R.color.log_level_info)
         val warnColor = getColor(R.color.log_level_warn)
@@ -3518,8 +3630,10 @@ class MainActivity : AppCompatActivity() {
         onAction: (() -> Unit)? = null,
     ) {
         activeSnackbar?.dismiss()
-        val sb = Snackbar.make(coordinatorRoot, msg, Snackbar.LENGTH_SHORT).apply {
-            when {
+        val sheet = listOf(accountSheet, keepAliveSheet, paramsSheet).firstOrNull { it.isShowing }
+        val host = sheet?.findViewById<View>(R.id.sheetHeading) ?: coordinatorRoot
+        val sb = Snackbar.make(host, msg, Snackbar.LENGTH_SHORT).apply {
+            if (sheet == null) when {
                 selectedNavId == R.id.nav_files && layoutFileBatchBar.isVisible -> anchorView = layoutFileBatchBar
                 bottomNav.visibility == View.VISIBLE -> anchorView = bottomNav
             }

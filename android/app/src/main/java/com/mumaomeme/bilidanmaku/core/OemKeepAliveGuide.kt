@@ -240,11 +240,7 @@ object OemKeepAliveGuide {
 
     fun formatSettingsVersionFooter(versionName: String?): String {
         val clean = versionName.orEmpty().trim().trimStart('v', 'V')
-        return if (clean.isEmpty()) {
-            "修改即时保存 · 录制中修改将提示重启"
-        } else {
-            "v$clean · 修改即时保存 · 录制中修改将提示重启"
-        }
+        return if (clean.isEmpty()) "" else "v$clean"
     }
 
     private fun buildHuaweiProfile() = OemKeepAliveProfile(
@@ -261,14 +257,14 @@ object OemKeepAliveGuide {
         stepSubtitle = "关闭「自动管理」，三项全开（建议多任务卡片下拉加锁）",
         confirmCheckboxText = "我已在「应用启动管理」中设为手动（系统无法自动检测）",
         confirmSnackbarText = "已确认「应用启动管理」设为手动",
-        launchToastText = "找到「B站直播录制」，关闭自动管理并三项全开",
+        launchToastText = "找到「口袋切片机」，关闭自动管理并三项全开",
         fallbackToastText = "请在应用信息 → 耗电/启动管理中允许后台运行",
         fallbackSnackbarText = "请手动打开「手机管家 → 应用启动管理」设为手动三项全开",
         actions = listOf(
             OemSettingsAction(
                 label = "打开应用启动管理",
                 hint = "关闭「自动管理」，开启允许自启动 / 关联启动 / 后台活动",
-                launchToastText = "找到「B站直播录制」，关闭自动管理并三项全开",
+                launchToastText = "找到「口袋切片机」，关闭自动管理并三项全开",
                 fallbackToastText = "请在应用信息 → 耗电/启动管理中允许后台运行",
                 fallbackSnackbarText = "请手动打开「手机管家 → 应用启动管理」设为手动三项全开",
                 targets = HUAWEI_TARGETS,
@@ -290,14 +286,14 @@ object OemKeepAliveGuide {
         stepSubtitle = "关闭「自动管理」，三项全开（建议多任务卡片下拉加锁）",
         confirmCheckboxText = "我已在「应用启动管理」中设为手动（系统无法自动检测）",
         confirmSnackbarText = "已确认荣耀「应用启动管理」设为手动",
-        launchToastText = "找到「B站直播录制」，关闭自动管理并三项全开",
+        launchToastText = "找到「口袋切片机」，关闭自动管理并三项全开",
         fallbackToastText = "请在应用信息 → 耗电/应用启动管理中改为手动三项全开",
         fallbackSnackbarText = "请手动打开「荣耀手机管家 → 应用启动管理」设为手动三项全开",
         actions = listOf(
             OemSettingsAction(
                 label = "打开应用启动管理",
                 hint = "关闭「自动管理」，开启允许自启动 / 关联启动 / 后台活动",
-                launchToastText = "找到「B站直播录制」，关闭自动管理并三项全开",
+                launchToastText = "找到「口袋切片机」，关闭自动管理并三项全开",
                 fallbackToastText = "请在应用信息 → 耗电/应用启动管理中改为手动三项全开",
                 fallbackSnackbarText = "请手动打开「荣耀手机管家 → 应用启动管理」设为手动三项全开",
                 targets = HONOR_TARGETS,
@@ -319,14 +315,14 @@ object OemKeepAliveGuide {
         stepSubtitle = "点击「去设置」可分别进入「自启动」与「省电策略无限制」（建议多任务加锁）",
         confirmCheckboxText = "我已开启自启动并将省电策略设为「无限制」（系统无法自动检测）",
         confirmSnackbarText = "已确认${displayName}自启动与省电无限制设置",
-        launchToastText = "找到「B站直播录制」开启自启动，并在省电策略选择「无限制」",
+        launchToastText = "找到「口袋切片机」开启自启动，并在省电策略选择「无限制」",
         fallbackToastText = "请在应用信息 → 省电策略选「无限制」并开启自启动",
         fallbackSnackbarText = "请手动打开「手机管家 → 自启动」及省电策略「无限制」",
         actions = listOf(
             OemSettingsAction(
                 label = "开启「自启动」",
                 hint = "在安全中心 → 授权管理 / 自启动管理中放行本应用",
-                launchToastText = "找到「B站直播录制」并开启「自启动」",
+                launchToastText = "找到「口袋切片机」并开启「自启动」",
                 fallbackToastText = "请在安全中心 → 应用管理 → 权限中开启自启动",
                 fallbackSnackbarText = "请手动打开「手机管家 / 安全中心 → 自启动管理」放行本应用",
                 targets = XIAOMI_AUTOSTART_TARGETS,
@@ -334,7 +330,7 @@ object OemKeepAliveGuide {
             OemSettingsAction(
                 label = "省电策略设为「无限制」",
                 hint = "在电量和性能 → 省电策略中设为无限制，防止熄屏断网",
-                launchToastText = "请将「B站直播录制」的省电策略设为「无限制」",
+                launchToastText = "请将「口袋切片机」的省电策略设为「无限制」",
                 fallbackToastText = "请在应用信息 → 省电策略中选「无限制」",
                 fallbackSnackbarText = "请手动打开「应用信息 → 省电策略」设为「无限制」",
                 targets = XIAOMI_POWER_TARGETS,
@@ -356,14 +352,14 @@ object OemKeepAliveGuide {
         stepSubtitle = "点击「去设置」可分别打开耗电管理「允许完全后台行为」与「自启动」",
         confirmCheckboxText = "我已在「电池 / 权限管理」中允许后台行为与自启动（系统无法自动检测）",
         confirmSnackbarText = "已确认${displayName}完全后台行为与自启动设置",
-        launchToastText = "找到「B站直播录制」开启「允许完全后台行为」与「允许自启动」",
+        launchToastText = "找到「口袋切片机」开启「允许完全后台行为」与「允许自启动」",
         fallbackToastText = "请在应用信息 → 耗电管理允许完全后台行为，并开启自启动",
         fallbackSnackbarText = "请手动在「设置 → 电池 / 应用管理」允许完全后台行为与自启动",
         actions = listOf(
             OemSettingsAction(
                 label = "允许「完全后台行为」",
                 hint = "在电池 / 耗电管理中选择「允许完全后台行为」或「不优化」",
-                launchToastText = "找到「B站直播录制」，选择「允许完全后台行为」",
+                launchToastText = "找到「口袋切片机」，选择「允许完全后台行为」",
                 fallbackToastText = "请在应用信息 → 耗电管理中允许完全后台行为",
                 fallbackSnackbarText = "请手动打开「设置 → 电池 → 应用耗电管理」允许完全后台行为",
                 targets = OPPO_BATTERY_TARGETS,
@@ -371,7 +367,7 @@ object OemKeepAliveGuide {
             OemSettingsAction(
                 label = "开启「允许自启动」",
                 hint = "在手机管家 / 权限隐私中允许本应用后台自启动",
-                launchToastText = "找到「B站直播录制」并开启「允许自启动」",
+                launchToastText = "找到「口袋切片机」并开启「允许自启动」",
                 fallbackToastText = "请在应用信息 → 权限管理中开启「允许自启动」",
                 fallbackSnackbarText = "请手动打开「手机管家 → 权限隐私 → 自启动」放行本应用",
                 targets = OPPO_AUTOSTART_TARGETS,
@@ -393,14 +389,14 @@ object OemKeepAliveGuide {
         stepSubtitle = "点击「去设置」可分别打开「自启动」与「允许后台高耗电」（建议加锁）",
         confirmCheckboxText = "我已在「i 管家」中完成自启动与后台高耗电设置（系统无法自动检测）",
         confirmSnackbarText = "已确认${displayName}自启动与后台高耗电设置",
-        launchToastText = "找到「B站直播录制」开启允许自启动，并允许后台高耗电",
+        launchToastText = "找到「口袋切片机」开启允许自启动，并允许后台高耗电",
         fallbackToastText = "请在应用信息 → 耗电管理中允许「后台高耗电」并开启自启动",
         fallbackSnackbarText = "请手动打开「i 管家 → 应用管理」开启自启动与后台高耗电",
         actions = listOf(
             OemSettingsAction(
                 label = "开启「允许自启动」",
                 hint = "在 i 管家 → 权限管理中允许本应用自启动",
-                launchToastText = "找到「B站直播录制」并开启「自启动」",
+                launchToastText = "找到「口袋切片机」并开启「自启动」",
                 fallbackToastText = "请在应用信息 → 权限管理中允许自启动",
                 fallbackSnackbarText = "请手动打开「i 管家 → 应用管理 → 权限管理」开启自启动",
                 targets = VIVO_AUTOSTART_TARGETS,
@@ -408,7 +404,7 @@ object OemKeepAliveGuide {
             OemSettingsAction(
                 label = "允许「后台高耗电」",
                 hint = "在电池 / 后台高耗电管理中放行本应用，避免熄屏被限制",
-                launchToastText = "找到「B站直播录制」并开启「允许后台高耗电」",
+                launchToastText = "找到「口袋切片机」并开启「允许后台高耗电」",
                 fallbackToastText = "请在应用信息 → 耗电中开启「允许后台高耗电」",
                 fallbackSnackbarText = "请手动打开「设置 → 电池 → 后台高耗电」放行本应用",
                 targets = VIVO_BATTERY_TARGETS,
@@ -430,14 +426,14 @@ object OemKeepAliveGuide {
         stepSubtitle = "在设备维护 → 电池 → 后台使用限制中，将本应用加入从不休眠",
         confirmCheckboxText = "我已在「电池 / 后台使用限制」中关闭自动休眠（系统无法自动检测）",
         confirmSnackbarText = "已确认三星电池不休眠设置",
-        launchToastText = "在电池 → 后台使用限制中将「B站直播录制」加入「从不自动休眠的应用」",
+        launchToastText = "在电池 → 后台使用限制中将「口袋切片机」加入「从不自动休眠的应用」",
         fallbackToastText = "请在应用信息 → 电池设为「不受限制」，并加入从不自动休眠列表",
         fallbackSnackbarText = "请手动打开「设置 → 设备维护 → 电池 → 后台使用限制」添加白名单",
         actions = listOf(
             OemSettingsAction(
                 label = "打开电池与后台限制",
                 hint = "在电池 → 后台使用限制中将本应用加入「从不自动休眠的应用」",
-                launchToastText = "在电池 → 后台使用限制中将「B站直播录制」加入「从不自动休眠的应用」",
+                launchToastText = "在电池 → 后台使用限制中将「口袋切片机」加入「从不自动休眠的应用」",
                 fallbackToastText = "请在应用信息 → 电池设为「不受限制」，并加入从不自动休眠列表",
                 fallbackSnackbarText = "请手动打开「设置 → 设备维护 → 电池 → 后台使用限制」添加白名单",
                 targets = SAMSUNG_TARGETS,
@@ -459,14 +455,14 @@ object OemKeepAliveGuide {
         stepSubtitle = "在手机管家 → 权限管理中设为保持后台运行并允许自启动",
         confirmCheckboxText = "我已在「手机管家」中设为保持后台运行（系统无法自动检测）",
         confirmSnackbarText = "已确认魅族后台保活设置",
-        launchToastText = "找到「B站直播录制」，设为「保持后台运行」并允许自启动",
+        launchToastText = "找到「口袋切片机」，设为「保持后台运行」并允许自启动",
         fallbackToastText = "请在应用信息 → 权限/省电中设为允许后台运行",
         fallbackSnackbarText = "请手动打开「手机管家 → 权限管理」设为保持后台运行",
         actions = listOf(
             OemSettingsAction(
                 label = "打开手机管家后台保护",
                 hint = "在手机管家 → 权限管理中设为「保持后台运行」并允许自启动",
-                launchToastText = "找到「B站直播录制」，设为「保持后台运行」并允许自启动",
+                launchToastText = "找到「口袋切片机」，设为「保持后台运行」并允许自启动",
                 fallbackToastText = "请在应用信息 → 权限/省电中设为允许后台运行",
                 fallbackSnackbarText = "请手动打开「手机管家 → 权限管理」设为保持后台运行",
                 targets = MEIZU_TARGETS,

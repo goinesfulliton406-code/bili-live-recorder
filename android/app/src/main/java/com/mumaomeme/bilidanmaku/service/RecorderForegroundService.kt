@@ -116,12 +116,12 @@ class RecorderForegroundService : Service() {
         super.onCreate()
         cachedConfig = appInstance.configStore.loadConfig()
 
-        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BiliDanmaku::RecorderWakeLock").apply {
-            setReferenceCounted(false)
-        }
+        wakeLock = runCatching {
+            getSystemService(PowerManager::class.java)
+                ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BiliDanmaku::RecorderWakeLock")
+                ?.apply { setReferenceCounted(false) }
+        }.onFailure { appInstance.logger.warn("FGS", "无法创建唤醒锁：${it.message}") }.getOrNull()
 
-        val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
         @Suppress("DEPRECATION")
         val wifiMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             WifiManager.WIFI_MODE_FULL_LOW_LATENCY
@@ -129,19 +129,20 @@ class RecorderForegroundService : Service() {
             WifiManager.WIFI_MODE_FULL_HIGH_PERF
         }
         wifiLock = runCatching {
+            val wm = applicationContext.getSystemService(WifiManager::class.java)
             wm?.createWifiLock(wifiMode, "BiliDanmaku::RecorderWifiLock")?.apply {
                 setReferenceCounted(false)
             }
         }.getOrNull()
 
-        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         runCatching {
-            activeNetwork = cm?.activeNetwork
-            val initialCapabilities = activeNetwork?.let { cm?.getNetworkCapabilities(it) }
+            val cm = getSystemService(ConnectivityManager::class.java) ?: return@runCatching
+            activeNetwork = cm.activeNetwork
+            val initialCapabilities = activeNetwork?.let { cm.getNetworkCapabilities(it) }
             lastNetworkInternet = initialCapabilities?.hasInternetAccess() == true
             lastNetworkValidated = initialCapabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
             lastUnmeteredWifi = initialCapabilities?.allowsWifiOnlyVideo()
-            cm?.registerDefaultNetworkCallback(networkCallback)
+            cm.registerDefaultNetworkCallback(networkCallback)
             networkCallbackRegistered = true
         }
 
@@ -170,6 +171,17 @@ class RecorderForegroundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         latestStartId = startId
         when (intent?.action) {
+            ACTION_CAPTURE, ACTION_MARK -> {
+                if (!appInstance.engine.isRunning()) {
+                    if (!expectedActive) stopSelfResult(startId)
+                    return START_NOT_STICKY
+                }
+                serviceScope.launch {
+                    val result = if (intent.action == ACTION_CAPTURE) appInstance.engine.captureNow() else appInstance.engine.markNow()
+                    android.widget.Toast.makeText(this@RecorderForegroundService, result, android.widget.Toast.LENGTH_SHORT).show()
+                }
+                return START_STICKY
+            }
             ACTION_STOP -> {
                 val seq = ++commandSeq
                 expectedActive = false
@@ -199,7 +211,7 @@ class RecorderForegroundService : Service() {
                 expectedActive = true
                 cachedConfig = appInstance.configStore.loadConfig()
                 val snap = appInstance.engine.snapshot.value
-                startForegroundCompat(buildNotification(snap))
+                if (!enterForeground(snap, startId)) return START_NOT_STICKY
                 KeepAliveAlarmReceiver.scheduleNext(this, max(30_000L, cachedConfig.pollIntervalSec * 1000L))
                 serviceScope.launch {
                     commandMutex.withLock {
@@ -225,7 +237,7 @@ class RecorderForegroundService : Service() {
                 expectedActive = true
                 cachedConfig = appInstance.configStore.loadConfig()
                 val snap = appInstance.engine.snapshot.value
-                startForegroundCompat(buildNotification(snap))
+                if (!enterForeground(snap, startId)) return START_NOT_STICKY
                 KeepAliveAlarmReceiver.scheduleNext(this, max(30_000L, cachedConfig.pollIntervalSec * 1000L))
                 serviceScope.launch {
                     commandMutex.withLock {
@@ -281,19 +293,38 @@ class RecorderForegroundService : Service() {
         appInstance.engine.onAutoStopped = null
         collectorJob?.cancel()
         if (networkCallbackRegistered) {
-            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-            runCatching { cm?.unregisterNetworkCallback(networkCallback) }
+            runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(networkCallback) }
             networkCallbackRegistered = false
         }
         releaseWakeLock()
         if (appInstance.engine.isRunning()) {
             CoroutineScope(Dispatchers.IO).launch {
-                appInstance.engine.haltForServiceDestroy()
+                runCatching { appInstance.engine.haltForServiceDestroy() }
+                    .onFailure { appInstance.logger.error("FGS", "停止录制失败", it) }
             }
         }
         serviceScope.cancel()
         super.onDestroy()
     }
+
+    private fun enterForeground(snap: EngineSnapshot, startId: Int): Boolean {
+        if (foreground) return true
+        return try {
+            appInstance.ensureNotificationChannel()
+            startForegroundCompat(buildNotification(snap))
+            foreground = true
+            true
+        } catch (e: RuntimeException) {
+            appInstance.logger.error("FGS", "系统拒绝前台录制", e)
+            appInstance.reportRecorderFailure("系统拒绝前台录制，请检查通知设置后重试")
+            expectedActive = false
+            KeepAliveAlarmReceiver.cancel(this)
+            stopSelfResult(startId)
+            false
+        }
+    }
+
+    private var foreground = false
 
     private fun startForegroundCompat(notification: Notification) {
         val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -305,7 +336,9 @@ class RecorderForegroundService : Service() {
     }
 
     private fun stopForegroundCompat() {
-        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        foreground = false
+        runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
+            .onFailure { appInstance.logger.warn("FGS", "无法撤下通知：${it.message}") }
     }
 
     private fun ensureWakeLockRenewLoop() {
@@ -392,8 +425,13 @@ class RecorderForegroundService : Service() {
 
     private fun updateNotification(snap: EngineSnapshot) {
         if (!snap.running && !appInstance.engine.isRunning()) return
-        val nm = getSystemService(NotificationManager::class.java) ?: return
-        nm.notify(NOTIFICATION_ID, buildNotification(snap))
+        if (!foreground) return
+        try {
+            val nm = getSystemService(NotificationManager::class.java) ?: return
+            nm.notify(NOTIFICATION_ID, buildNotification(snap))
+        } catch (e: RuntimeException) {
+            appInstance.logger.error("FGS", "录制通知更新失败", e)
+        }
     }
 
     private fun buildNotification(snap: EngineSnapshot): Notification {
@@ -460,19 +498,30 @@ class RecorderForegroundService : Service() {
 
         return NotificationCompat.Builder(this, BiliDanmakuApp.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_danmaku)
-            .setContentTitle(title)
+            .setContentTitle("口袋切片机 · $title")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(openPi)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .addAction(0, "停止并保存", stopPi)
+            .addAction(R.drawable.ic_bookmark_pin, "打点", PendingIntent.getService(this, 3,
+                Intent(this, RecorderForegroundService::class.java).setAction(ACTION_MARK),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            .apply {
+                if ((snap.activeConfig?.replayMinutes ?: 0)>0 && snap.isRecordingVideoAny)
+                    addAction(R.drawable.ic_replay_capture,"抓拍",PendingIntent.getService(this@RecorderForegroundService,4,
+                        Intent(this@RecorderForegroundService,RecorderForegroundService::class.java).setAction(ACTION_CAPTURE),
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            }
+            .addAction(R.drawable.ic_record_stop, "停止并保存", stopPi)
             .build()
     }
 
     companion object {
         const val NOTIFICATION_ID = 1001
+        const val ACTION_CAPTURE = "com.mumaomeme.bilidanmaku.ACTION_CAPTURE"
+        const val ACTION_MARK = "com.mumaomeme.bilidanmaku.ACTION_MARK"
         const val ACTION_START = "com.mumaomeme.bilidanmaku.ACTION_START"
         const val ACTION_STOP = "com.mumaomeme.bilidanmaku.ACTION_STOP"
         const val ACTION_RESTART = "com.mumaomeme.bilidanmaku.ACTION_RESTART"

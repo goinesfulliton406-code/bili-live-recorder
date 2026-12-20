@@ -1,6 +1,8 @@
 package com.mumaomeme.bilidanmaku
 
 import android.app.Application
+import android.content.Context
+import com.mumaomeme.bilidanmaku.core.LastCrashLog
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -10,7 +12,9 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.SystemClock
+import com.mumaomeme.bilidanmaku.core.AndroidEmoteFetcher
 import com.mumaomeme.bilidanmaku.core.BatchFileEntry
+import com.mumaomeme.bilidanmaku.core.BiliApiClient
 import com.mumaomeme.bilidanmaku.core.ConfigStore
 import com.mumaomeme.bilidanmaku.core.FileBatchController
 import com.mumaomeme.bilidanmaku.core.FileBatchKind
@@ -27,6 +31,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
 import java.io.File
 
 class BiliDanmakuApp : Application() {
@@ -44,6 +49,22 @@ class BiliDanmakuApp : Application() {
         private set
     internal lateinit var legacyStorageRequests: LegacyStorageRequests
         private set
+    internal val sharedHttpClient: OkHttpClient by lazy { BiliApiClient.defaultApiClient() }
+    internal val emoteFetcher: AndroidEmoteFetcher by lazy { AndroidEmoteFetcher(cacheDir, sharedHttpClient) }
+
+    internal lateinit var crashLog: LastCrashLog
+        private set
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        crashLog = LastCrashLog(
+            filesDir, "${Build.MANUFACTURER} ${Build.MODEL}", Build.VERSION.SDK_INT,
+            "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+            previous ?: Thread.UncaughtExceptionHandler { _, error -> throw error },
+        )
+        if (previous != null) Thread.setDefaultUncaughtExceptionHandler(crashLog)
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -63,13 +84,21 @@ class BiliDanmakuApp : Application() {
                 FileBatchKind.EXPORT -> exportRecording(entry)
                 FileBatchKind.DELETE -> {
                     val file = File(entry.absolutePath)
-                    val deleted = if (entry.isVideo) engine.withRecordedVideoAccess(file, File::delete) else file.delete()
+                    val deleted = if (entry.isVideo) engine.withRecordedVideoAccess(file, File::delete) else com.mumaomeme.bilidanmaku.core.PocketSession.delete(file)
                     if (!deleted && !file.exists()) throw RecordingFileMissingException()
                     check(deleted) { "无法删除文件" }
                 }
             }
         }
-        createNotificationChannel()
+        try {
+            ensureNotificationChannel()
+        } catch (e: RuntimeException) {
+            logger.error("App", "无法创建录制通知频道，启动录制时重试", e)
+        }
+    }
+
+    internal fun reportRecorderFailure(message: String) {
+        fileNotices.trySend(message)
     }
 
     internal fun exportRecording(entry: BatchFileEntry): String {
@@ -90,6 +119,23 @@ class BiliDanmakuApp : Application() {
                 throw err
             } catch (err: Exception) {
                 "保存失败：${err.message}"
+            }
+            fileNotices.trySend(message)
+        }
+    }
+
+    internal fun exportStagedAss(stagedAss: File) {
+        fileScope.launch {
+            val message = try {
+                check(stagedAss.isFile) { "ASS 临时文件已过期，请重新生成" }
+                "已导出至 ${MediaExportHelper.exportAssToDownloads(this@BiliDanmakuApp, stagedAss)}"
+            } catch (err: CancellationException) {
+                throw err
+            } catch (err: Exception) {
+                "导出 ASS 失败：${err.message}"
+            } finally {
+                stagedAss.delete()
+                stagedAss.parentFile?.delete()
             }
             fileNotices.trySend(message)
         }
@@ -124,12 +170,12 @@ class BiliDanmakuApp : Application() {
         manager.getNetworkCapabilities(manager.activeNetwork)?.allowsWifiOnlyVideo() == true
     }.getOrDefault(false)
 
-    private fun createNotificationChannel() {
+    internal fun ensureNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val nm = getSystemService(NotificationManager::class.java) ?: return
+            val nm = checkNotNull(getSystemService(NotificationManager::class.java)) { "通知服务不可用" }
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "直播后台录制",
+                "口袋切片机 · 后台录制",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
                 description = "后台监控 B 站直播间，按设置保存弹幕 XML 和直播视频"

@@ -65,7 +65,7 @@ switch ($Action) {
             if ($null -ne $started) { break }
         }
         if ($null -ne $started) {
-            Write-Host "已启动 B站直播弹幕录制工具 (PID: $($started.Id))"
+            Write-Host "已启动 口袋切片机 · v2.0.1 (PID: $($started.Id))"
             Write-Host "日志文件: $LogFile"
             exit 0
         }
@@ -142,7 +142,7 @@ switch ($Action) {
         $sc.TargetPath = $runner
         $sc.Arguments = "`"$ScriptPath`""
         $sc.WorkingDirectory = $Root
-        $sc.Description = "B站直播弹幕自动录制工具"
+        $sc.Description = "口袋切片机 · v2.0.1"
         $sc.Save()
         Write-Host "已添加开机自启快捷方式: $StartupLink"
         exit 0

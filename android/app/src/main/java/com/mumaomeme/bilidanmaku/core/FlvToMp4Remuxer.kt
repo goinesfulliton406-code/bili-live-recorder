@@ -25,9 +25,51 @@ object FlvToMp4Remuxer {
         source: File,
         outDir: File = source.absoluteFile.parentFile!!,
         onProgress: ((Float) -> Unit)? = null,
-    ): File {
+    ): File = write(source, outDir, onProgress, null)
+
+    data class Cut(val file: File, val startMs: Long, val endMs: Long)
+    private data class Window(val first: Int, val last: Int, val origin: Long, val end: Long,
+                              var frame: Int = 0)
+
+    // First pass skips payloads. Index in decode order so reference frames needed by
+    // trailing B pictures survive even when their own PTS lies after the out point.
+    fun clip(source: File, outDir: File, startMs: Long, endMs: Long): Cut {
+        require(startMs >= 0 && startMs < endMs)
+        val video = Track(true)
+        val audio = Track(false)
+        readFlv(source, null, video, audio, null, scanEndMs = endMs)
+        require(video.count > 0) { "视频为空" }
+        val base = minOf(video.presentationStartMs(0),
+            if (audio.count > 0) audio.firstDts else Long.MAX_VALUE)
+        video.finish(base)
+        val end = minOf(endMs, video.delayMs + video.durationMs)
+        require(startMs < end) { "切片起点超出视频时长" }
+        var first = -1
+        var last = -1
+        var origin = 0L
+        var dts = video.firstDts
+        for (i in 0 until video.count) {
+            val pts = dts + video.rawOffset(i)
+            if (video.sync(i) && (first < 0 || pts - base <= startMs)) {
+                first = i
+                origin = pts
+            }
+            if (pts - base < end) last = i
+            dts += video.duration(i).toLong() and UINT32_MAX
+        }
+        require(first >= 0 && last >= first && origin - base < end) { "窗口内无可用关键帧" }
+        val window = Window(first, last, origin, base + end)
+        return Cut(write(source, outDir, null, window), origin - base, end)
+    }
+
+    // Ring fragments retain absolute DTS. Reuse both sample tables across fragment headers.
+    internal fun merge(lease: ReplayRing.Lease, outDir: File, stem: String): File =
+        write(File(outDir,"$stem.flv"),outDir,null,null,lease.files)
+
+    private fun write(source: File, outDir: File, onProgress: ((Float) -> Unit)?, window: Window?,
+                      fragments: List<Pair<File,Long>>? = null): File {
         require(source.extension.equals("flv", ignoreCase = true)) { "需要 FLV 视频文件" }
-        if (!source.isFile) throw IOException("FLV 文件不存在：${source.name}")
+        if (fragments == null && !source.isFile) throw IOException("FLV 文件不存在：${source.name}")
         if (!outDir.isDirectory && !outDir.mkdirs() && !outDir.isDirectory) {
             throw IOException("无法创建 MP4 保存目录")
         }
@@ -53,14 +95,18 @@ object FlvToMp4Remuxer {
                 out.int(1)
                 out.fourCc("mdat")
                 out.long(0)
-                readFlv(source, out, video, audio, onProgress)
+                if (fragments == null) readFlv(source, out, video, audio, onProgress, window)
+                else for ((file,size) in fragments) readFlv(file,out,video,audio,null,length=size)
                 if (video.config == null || video.count == 0) throw IOException("FLV 缺少有效视频配置或视频帧")
                 if (video.syncCount == 0) throw IOException("FLV 缺少可用于播放的视频关键帧")
                 val tracks = listOf(video, audio).filter { it.count > 0 }
                 val baseDts = tracks.minOf { it.firstDts }
                 // Edits align the first visible sample of each track to the shared movie clock.
                 val presentationStart = tracks.minOf { it.presentationStartMs(baseDts) }
-                tracks.forEach { it.finish(baseDts + presentationStart) }
+                tracks.forEach {
+                    it.finish(window?.origin ?: (baseDts + presentationStart))
+                    if (window != null) it.editLimit = window.end - window.origin - it.delayMs
+                }
                 moovStart = out.position
                 out.writeMovie(tracks)
                 out.flush()
@@ -105,12 +151,14 @@ object FlvToMp4Remuxer {
 
     private fun readFlv(
         source: File,
-        out: Mp4Writer,
+        out: Mp4Writer?,
         video: Track,
         audio: Track,
         onProgress: ((Float) -> Unit)?,
+        window: Window? = null,
+        scanEndMs: Long? = null,
+        length: Long = source.length(),
     ) {
-        val length = source.length()
         val copyBuffer = ByteArray(BUFFER_SIZE)
         DataInputStream(BufferedInputStream(source.inputStream(), BUFFER_SIZE)).use { input ->
             if (length < 13 || input.readInt() != 0x464c5601) throw IOException("FLV 文件头无效")
@@ -133,14 +181,19 @@ object FlvToMp4Remuxer {
                 }
                 val tag = Tag(input, size)
                 when (type) {
-                    9 -> readVideo(tag, video, out, copyBuffer, dts)
-                    8 -> readAudio(tag, audio, out, copyBuffer, dts)
+                    9 -> readVideo(tag, video, out, copyBuffer, dts, window)
+                    8 -> readAudio(tag, audio, out, copyBuffer, dts, window)
                     18 -> if (size <= 256 * 1024) readMetadata(tag.bytes(), video)
                     40, 41 -> throw IOException("暂不支持加密 FLV 音视频标签")
                 }
                 tag.skip()
                 if (input.readInt() != 11 + size) throw IOException("FLV 标签校验失败（位置 $position）")
                 position += 15 + size
+                // Avoid scanning hours of unrelated media beyond a short selection.
+                // Index up to a subsequent random access point, keeping reordered frames.
+                if (scanEndMs != null && type == 9 && video.count > 1 && video.sync(video.count-1) &&
+                    dts - video.presentationStartMs(0) > scanEndMs + 2000) break
+                if (window != null && window.frame > window.last && dts > window.end + 2000) break
                 val percent = (position * 99 / length).toInt()
                 if (onProgress != null && percent > lastProgress) {
                     lastProgress = percent
@@ -150,7 +203,7 @@ object FlvToMp4Remuxer {
         }
     }
 
-    private fun readVideo(tag: Tag, track: Track, out: Mp4Writer, buffer: ByteArray, dts: Long) {
+    private fun readVideo(tag: Tag, track: Track, out: Mp4Writer?, buffer: ByteArray, dts: Long, window: Window?) {
         val flags = tag.byte()
         val enhanced = flags and 0x80 != 0
         val frameType = (flags ushr 4) and 7
@@ -194,21 +247,34 @@ object FlvToMp4Remuxer {
         if (track.config == null || track.codec != codec) throw IOException("视频帧缺少匹配的解码配置")
         val size = tag.remaining
         if (size == 0) throw IOException("FLV 视频帧为空")
-        track.add(out.position, size, dts, cto, frameType == 1)
+        if (window != null && window.frame++ !in window.first..window.last) return
+        val offset = out?.position ?: 0L
+        if (out == null && frameType != 1) {
+            track.add(offset, size, dts, cto)
+            return
+        }
+        var randomAccess = false
         // Validate NAL unit boundaries while writing the original length prefixes and bytes.
         while (tag.remaining > 0) {
             var nalSize = 0L
             repeat(track.nalLengthBytes) {
                 val byte = tag.byte()
                 nalSize = (nalSize shl 8) or byte.toLong()
-                out.byte(byte)
+                out?.byte(byte)
             }
             if (nalSize !in 1..tag.remaining.toLong()) throw IOException("FLV 视频 NAL 单元长度无效")
-            tag.copyTo(out, buffer, nalSize.toInt())
+            val header = tag.byte()
+            if (if (codec == "avc1") (header and 31) == 5 else ((header shr 1) and 63) in 16..21) randomAccess = true
+            if (out == null) tag.skipBytes(nalSize.toInt() - 1)
+            else {
+                out.byte(header)
+                tag.copyTo(out, buffer, nalSize.toInt() - 1)
+            }
         }
+        track.add(offset, size, dts, cto, if (out == null) randomAccess else frameType == 1)
     }
 
-    private fun readAudio(tag: Tag, track: Track, out: Mp4Writer, buffer: ByteArray, dts: Long) {
+    private fun readAudio(tag: Tag, track: Track, out: Mp4Writer?, buffer: ByteArray, dts: Long, window: Window?) {
         val format = tag.byte() ushr 4
         if (format != 10) throw IOException("不支持的 FLV 音频编码：$format")
         when (val packet = tag.byte()) {
@@ -237,8 +303,9 @@ object FlvToMp4Remuxer {
             1 -> {
                 if (track.config == null) throw IOException("AAC 音频帧缺少解码配置")
                 if (tag.remaining <= 0) throw IOException("FLV AAC 音频帧为空")
-                track.add(out.position, tag.remaining, dts)
-                tag.copyTo(out, buffer, tag.remaining)
+                if (window != null && (dts < window.origin || dts >= window.end)) return
+                track.add(out?.position ?: 0L, tag.remaining, dts)
+                if (out != null) tag.copyTo(out, buffer, tag.remaining)
             }
             else -> throw IOException("不支持的 FLV AAC 包：$packet")
         }
@@ -543,6 +610,11 @@ object FlvToMp4Remuxer {
             }
         }
 
+        fun skipBytes(n: Int) {
+            consume(n)
+            if (input.skipBytes(n) != n) throw IOException("FLV 标签截断")
+        }
+
         fun skip() {
             if (input.skipBytes(remaining) != remaining) throw IOException("FLV 标签截断")
             remaining = 0
@@ -592,7 +664,9 @@ object FlvToMp4Remuxer {
             private set
         var mediaDuration = 0L
             private set
-        val durationMs: Long get() = ((mediaDuration - mediaStart) * MOVIE_SCALE + scale - 1) / scale
+        var editLimit = Long.MAX_VALUE
+        val durationMs: Long get() = minOf(editLimit, ((mediaDuration - mediaStart) * MOVIE_SCALE + scale - 1) / scale)
+        fun rawOffset(i: Int) = compositionOffset(i) - compositionShift
 
         fun setSpsDimensions(parse: () -> Pair<Int, Int>) {
             runCatching(parse).getOrNull()?.let { (width, height) ->
@@ -741,7 +815,7 @@ object FlvToMp4Remuxer {
                 int(if (track.isVideo) track.width shl 16 else 0)
                 int(if (track.isVideo) track.height shl 16 else 0)
             }
-            if (track.delayMs != 0L || track.mediaStart != 0L) box("edts") {
+            if (track.editLimit != Long.MAX_VALUE || track.delayMs != 0L || track.mediaStart != 0L) box("edts") {
                 fullBox("elst", version = 1) {
                     int(if (track.delayMs > 0) 2 else 1)
                     if (track.delayMs > 0) {

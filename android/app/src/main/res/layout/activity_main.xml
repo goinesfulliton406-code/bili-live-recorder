@@ -13,88 +13,17 @@
         android:background="@color/bg_page"
         android:orientation="vertical">
 
-        <!-- Top App Bar -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@color/bg_page"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingHorizontal="16dp"
-            android:paddingTop="10dp"
-            android:paddingBottom="8dp">
-
-            <FrameLayout
-                android:layout_width="36dp"
-                android:layout_height="36dp"
-                android:background="@drawable/bg_brand_logo">
-
-                <ImageView
-                    android:layout_width="22dp"
-                    android:layout_height="22dp"
-                    android:layout_gravity="center"
-                    android:contentDescription="应用图标"
-                    android:src="@drawable/ic_tv_mark"
-                    app:tint="#FFFFFF" />
-            </FrameLayout>
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:layout_marginEnd="8dp"
-                android:layout_weight="1"
-                android:orientation="vertical">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:text="B站直播录制"
-                    android:textColor="@color/text_primary"
-                    android:textSize="17sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:text="弹幕 XML · 直播视频 · 无损转 MP4"
-                    android:textColor="@color/text_muted"
-                    android:textSize="11.5sp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/layoutTopStatusPill"
-                android:layout_width="wrap_content"
-                android:layout_height="28dp"
-                android:background="@drawable/bg_pill_rounded"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingHorizontal="11dp">
-
-                <View
-                    android:id="@+id/vTopStatusDot"
-                    android:layout_width="7dp"
-                    android:layout_height="7dp"
-                    android:background="@drawable/bg_circle_dot" />
-
-                <TextView
-                    android:id="@+id/tvTopStatusPill"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:fontFeatureSettings="tnum"
-                    android:maxLines="1"
-                    android:text="已停止"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="60dp"
+            android:paddingHorizontal="18dp" android:gravity="center_vertical">
+            <View android:id="@+id/vTopStatusDot" android:layout_width="9dp" android:layout_height="9dp"
+                android:background="@drawable/bg_circle_dot" android:layout_marginEnd="9dp" />
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:text="口袋切片机" android:textStyle="bold" android:textSize="20sp"
+                android:textColor="@color/text_primary" android:maxLines="1" android:ellipsize="end" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/btnConnect"
+                style="@style/Widget.Bili.Compact" android:layout_width="wrap_content" android:layout_height="42dp"
+                 android:text="连电脑" app:icon="@drawable/ic_lan_transfer" android:paddingHorizontal="16dp" android:textStyle="bold" />
         </LinearLayout>
-
         <!-- Main Content Tabs -->
         <FrameLayout
             android:layout_width="match_parent"
@@ -116,623 +45,43 @@
                     android:layout_height="wrap_content"
                     android:orientation="vertical">
 
-                    <!-- OS Lock-Screen Kill Recovery Card -->
-                    <com.google.android.material.card.MaterialCardView
-                        android:id="@+id/cardOsKilled"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginBottom="10dp"
-                        android:visibility="gone"
-                        app:cardBackgroundColor="@color/status_error_bg"
-                        app:cardCornerRadius="16dp"
-                        app:cardElevation="0dp"
-                        app:strokeWidth="0dp">
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal"
-                            android:padding="12dp">
-
-                            <ImageView
-                                android:layout_width="22dp"
-                                android:layout_height="22dp"
-                                android:contentDescription="异常终止警告"
-                                android:src="@drawable/ic_warning"
-                                app:tint="@color/status_error" />
-
-                            <LinearLayout
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_marginHorizontal="10dp"
-                                android:layout_weight="1"
-                                android:orientation="vertical">
-
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="上次录制被系统终止"
-                                    android:textColor="@color/status_error"
-                                    android:textSize="13sp"
-                                    android:textStyle="bold" />
-
-                                <TextView
-                                    android:id="@+id/tvOsKilledReason"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="2dp"
-                                    android:text="锁屏后被系统清理，建议先检查下方保活设置"
-                                    android:textColor="@color/text_secondary"
-                                    android:textSize="11.5sp" />
-                            </LinearLayout>
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnResumeAfterKill"
-                                style="@style/Widget.Material3.Button"
-                                android:layout_width="wrap_content"
-                                android:layout_height="34dp"
-                                android:insetTop="0dp"
-                                android:insetBottom="0dp"
-                                android:minHeight="0dp"
-                                android:paddingHorizontal="12dp"
-                                android:text="恢复录制"
-                                android:textColor="@color/status_on_error"
-                                android:textSize="12sp"
-                                app:backgroundTint="@color/status_error"
-                                app:cornerRadius="100dp" />
-                        </LinearLayout>
-                    </com.google.android.material.card.MaterialCardView>
-
-                    <!-- Keep-Alive Ready Collapsible Pill -->
-                    <com.google.android.material.card.MaterialCardView
-                        android:id="@+id/cardKeepAliveReady"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:visibility="gone"
-                        app:cardBackgroundColor="@color/status_live_bg"
-                        app:cardCornerRadius="16dp"
-                        app:cardElevation="0dp"
-                        app:strokeWidth="0dp">
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="vertical">
-
-                            <LinearLayout
-                                android:id="@+id/btnKeepAliveToggle"
-                                android:layout_width="match_parent"
-                                android:layout_height="44dp"
-                                android:background="?attr/selectableItemBackground"
-                                android:clickable="true"
-                                android:focusable="true"
-                                android:gravity="center_vertical"
-                                android:orientation="horizontal"
-                                android:paddingHorizontal="12dp">
-
-                                <ImageView
-                                    android:layout_width="20dp"
-                                    android:layout_height="20dp"
-                                    android:contentDescription="保活状态"
-                                    android:src="@drawable/ic_shield_check"
-                                    app:tint="@color/status_live" />
-
-                                <TextView
-                                    android:id="@+id/tvKeepAliveReadyTitle"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginStart="8dp"
-                                    android:text="后台保活已就绪"
-                                    android:textColor="@color/status_live"
-                                    android:textSize="13.5sp"
-                                    android:textStyle="bold" />
-
-                                <TextView
-                                    android:id="@+id/tvKeepAliveReadySub"
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginStart="8dp"
-                                    android:layout_weight="1"
-                                    android:ellipsize="end"
-                                    android:maxLines="1"
-                                    android:text="3/3 项 · 锁屏可持续录制"
-                                    android:textColor="@color/text_secondary"
-                                    android:textSize="12sp" />
-
-                                <ImageView
-                                    android:id="@+id/ivKeepAliveChevron"
-                                    android:layout_width="18dp"
-                                    android:layout_height="18dp"
-                                    android:contentDescription="展开详情"
-                                    android:src="@drawable/ic_chevron_down"
-                                    app:tint="@color/text_secondary" />
-                            </LinearLayout>
-
-                            <LinearLayout
-                                android:id="@+id/layoutKeepAliveReadyBody"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:orientation="vertical"
-                                android:visibility="gone">
-
-                                <LinearLayout
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginHorizontal="8dp"
-                                    android:background="@drawable/bg_tile_12dp"
-                                    android:backgroundTint="@color/bg_surface"
-                                    android:orientation="vertical"
-                                    android:paddingVertical="4dp">
-
-                                    <LinearLayout
-                                        android:layout_width="match_parent"
-                                        android:layout_height="wrap_content"
-                                        android:gravity="center_vertical"
-                                        android:orientation="horizontal"
-                                        android:paddingHorizontal="12dp"
-                                        android:paddingVertical="8dp">
-
-                                        <ImageView
-                                            android:layout_width="18dp"
-                                            android:layout_height="18dp"
-                                            android:src="@drawable/ic_power"
-                                            app:tint="@color/text_secondary" />
-
-                                        <LinearLayout
-                                            android:layout_width="0dp"
-                                            android:layout_height="wrap_content"
-                                            android:layout_marginStart="10dp"
-                                            android:layout_weight="1"
-                                            android:orientation="vertical">
-
-                                            <TextView
-                                                android:id="@+id/tvReadyStartupLabel"
-                                                android:layout_width="wrap_content"
-                                                android:layout_height="wrap_content"
-                                                android:text="应用启动管理"
-                                                android:textColor="@color/text_primary"
-                                                android:textSize="12.5sp" />
-
-                                            <TextView
-                                                android:id="@+id/tvReadyStartupDesc"
-                                                android:layout_width="wrap_content"
-                                                android:layout_height="wrap_content"
-                                                android:text="手动管理 · 自启动 / 关联启动 / 后台活动"
-                                                android:textColor="@color/text_muted"
-                                                android:textSize="11sp" />
-                                        </LinearLayout>
-
-                                        <ImageView
-                                            android:layout_width="15dp"
-                                            android:layout_height="15dp"
-                                            android:src="@drawable/ic_check"
-                                            app:tint="@color/status_live" />
-
-                                        <TextView
-                                            android:id="@+id/tvReadyStartupStatus"
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:layout_marginStart="3dp"
-                                            android:text="已确认"
-                                            android:textColor="@color/status_live"
-                                            android:textSize="11.5sp"
-                                            android:textStyle="bold" />
-                                    </LinearLayout>
-
-                                    <LinearLayout
-                                        android:layout_width="match_parent"
-                                        android:layout_height="wrap_content"
-                                        android:gravity="center_vertical"
-                                        android:orientation="horizontal"
-                                        android:paddingHorizontal="12dp"
-                                        android:paddingVertical="8dp">
-
-                                        <ImageView
-                                            android:layout_width="18dp"
-                                            android:layout_height="18dp"
-                                            android:src="@drawable/ic_battery"
-                                            app:tint="@color/text_secondary" />
-
-                                        <LinearLayout
-                                            android:layout_width="0dp"
-                                            android:layout_height="wrap_content"
-                                            android:layout_marginStart="10dp"
-                                            android:layout_weight="1"
-                                            android:orientation="vertical">
-
-                                            <TextView
-                                                android:layout_width="wrap_content"
-                                                android:layout_height="wrap_content"
-                                                android:text="电池优化"
-                                                android:textColor="@color/text_primary"
-                                                android:textSize="12.5sp" />
-
-                                            <TextView
-                                                android:layout_width="wrap_content"
-                                                android:layout_height="wrap_content"
-                                                android:text="系统白名单 · 不允许优化"
-                                                android:textColor="@color/text_muted"
-                                                android:textSize="11sp" />
-                                        </LinearLayout>
-
-                                        <ImageView
-                                            android:layout_width="15dp"
-                                            android:layout_height="15dp"
-                                            android:src="@drawable/ic_check"
-                                            app:tint="@color/status_live" />
-
-                                        <TextView
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:layout_marginStart="3dp"
-                                            android:text="已放行"
-                                            android:textColor="@color/status_live"
-                                            android:textSize="11.5sp"
-                                            android:textStyle="bold" />
-                                    </LinearLayout>
-
-                                    <LinearLayout
-                                        android:layout_width="match_parent"
-                                        android:layout_height="wrap_content"
-                                        android:gravity="center_vertical"
-                                        android:orientation="horizontal"
-                                        android:paddingHorizontal="12dp"
-                                        android:paddingVertical="8dp">
-
-                                        <ImageView
-                                            android:layout_width="18dp"
-                                            android:layout_height="18dp"
-                                            android:src="@drawable/ic_bell"
-                                            app:tint="@color/text_secondary" />
-
-                                        <LinearLayout
-                                            android:layout_width="0dp"
-                                            android:layout_height="wrap_content"
-                                            android:layout_marginStart="10dp"
-                                            android:layout_weight="1"
-                                            android:orientation="vertical">
-
-                                            <TextView
-                                                android:layout_width="wrap_content"
-                                                android:layout_height="wrap_content"
-                                                android:text="常驻录制通知"
-                                                android:textColor="@color/text_primary"
-                                                android:textSize="12.5sp" />
-
-                                            <TextView
-                                                android:layout_width="wrap_content"
-                                                android:layout_height="wrap_content"
-                                                android:text="前台服务通知渠道"
-                                                android:textColor="@color/text_muted"
-                                                android:textSize="11sp" />
-                                        </LinearLayout>
-
-                                        <ImageView
-                                            android:layout_width="15dp"
-                                            android:layout_height="15dp"
-                                            android:src="@drawable/ic_check"
-                                            app:tint="@color/status_live" />
-
-                                        <TextView
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:layout_marginStart="3dp"
-                                            android:text="已开启"
-                                            android:textColor="@color/status_live"
-                                            android:textSize="11.5sp"
-                                            android:textStyle="bold" />
-                                    </LinearLayout>
-                                </LinearLayout>
-
-                                <LinearLayout
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:gravity="end"
-                                    android:orientation="horizontal"
-                                    android:paddingHorizontal="8dp"
-                                    android:paddingVertical="4dp">
-
-                                    <com.google.android.material.button.MaterialButton
-                                        android:id="@+id/btnKeepAliveResetOem"
-                                        style="@style/Widget.Material3.Button.TextButton"
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="34dp"
-                                        android:minHeight="0dp"
-                                        android:minWidth="0dp"
-                                        android:paddingHorizontal="8dp"
-                                        android:text="重新确认"
-                                        android:textColor="@color/text_secondary"
-                                        android:textSize="12sp" />
-
-                                    <com.google.android.material.button.MaterialButton
-                                        android:id="@+id/btnKeepAliveRecheck"
-                                        style="@style/Widget.Material3.Button.TextButton"
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="34dp"
-                                        android:minHeight="0dp"
-                                        android:minWidth="0dp"
-                                        android:paddingHorizontal="8dp"
-                                        android:text="重新检测"
-                                        android:textColor="@color/status_live"
-                                        android:textSize="12sp" />
-
-                                    <com.google.android.material.button.MaterialButton
-                                        android:id="@+id/btnKeepAliveOpenOemReady"
-                                        style="@style/Widget.Material3.Button.TextButton"
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="34dp"
-                                        android:minHeight="0dp"
-                                        android:minWidth="0dp"
-                                        android:paddingHorizontal="8dp"
-                                        android:text="打开启动管理"
-                                        android:textColor="@color/status_live"
-                                        android:textSize="12sp" />
-                                </LinearLayout>
-                            </LinearLayout>
-                        </LinearLayout>
-                    </com.google.android.material.card.MaterialCardView>
-
-                    <!-- Keep-Alive Warning Guidance Card -->
-                    <com.google.android.material.card.MaterialCardView
-                        android:id="@+id/cardKeepAliveWarn"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        app:cardBackgroundColor="@color/status_warn_bg"
-                        app:cardCornerRadius="16dp"
-                        app:cardElevation="0dp"
-                        app:strokeWidth="0dp">
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="vertical"
-                            android:padding="12dp">
-
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:gravity="top"
-                                android:orientation="horizontal">
-
-                                <ImageView
-                                    android:layout_width="22dp"
-                                    android:layout_height="22dp"
-                                    android:layout_marginTop="1dp"
-                                    android:src="@drawable/ic_warning"
-                                    app:tint="@color/status_warn" />
-
-                                <LinearLayout
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginStart="10dp"
-                                    android:layout_weight="1"
-                                    android:orientation="vertical">
-
-                                    <TextView
-                                        android:id="@+id/tvKeepAliveWarnTitle"
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:text="锁屏保活未完成"
-                                        android:textColor="@color/text_primary"
-                                        android:textSize="14sp"
-                                        android:textStyle="bold" />
-
-                                    <TextView
-                                        android:id="@+id/tvKeepAliveWarnSub"
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:layout_marginTop="2dp"
-                                        android:lineSpacingMultiplier="1.25"
-                                        android:text="部分国产系统会在锁屏后限制后台活动，建议先完成以下保活设置。"
-                                        android:textColor="@color/text_secondary"
-                                        android:textSize="12sp" />
-                                </LinearLayout>
-                            </LinearLayout>
-
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="10dp"
-                                android:background="@drawable/bg_tile_12dp"
-                                android:backgroundTint="@color/bg_surface"
-                                android:orientation="vertical"
-                                android:paddingVertical="2dp">
-
-                                <!-- Step 1: OEM Startup -->
-                                <LinearLayout
-                                    android:id="@+id/rowStepStartup"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:gravity="center_vertical"
-                                    android:orientation="horizontal"
-                                    android:paddingHorizontal="12dp"
-                                    android:paddingVertical="8dp">
-
-                                    <TextView
-                                        android:id="@+id/tvStepStartupBadge"
-                                        android:layout_width="20dp"
-                                        android:layout_height="20dp"
-                                        android:background="@drawable/bg_circle_dot"
-                                        android:gravity="center"
-                                        android:text="1"
-                                        android:textColor="@color/text_primary"
-                                        android:textSize="11sp"
-                                        android:textStyle="bold" />
-
-                                    <LinearLayout
-                                        android:layout_width="0dp"
-                                        android:layout_height="wrap_content"
-                                        android:layout_marginHorizontal="10dp"
-                                        android:layout_weight="1"
-                                        android:orientation="vertical">
-
-                                        <TextView
-                                            android:id="@+id/tvStepStartupTitle"
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:text="应用启动管理设为手动"
-                                            android:textColor="@color/text_primary"
-                                            android:textSize="12.5sp" />
-
-                                        <TextView
-                                            android:id="@+id/tvStepStartupSub"
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:text="关闭「自动管理」，三项全开"
-                                            android:textColor="@color/text_muted"
-                                            android:textSize="11sp" />
-                                    </LinearLayout>
-
-                                    <com.google.android.material.button.MaterialButton
-                                        android:id="@+id/btnOemStartup"
-                                        style="@style/Widget.Material3.Button.TonalButton"
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="32dp"
-                                        android:insetTop="0dp"
-                                        android:insetBottom="0dp"
-                                        android:minHeight="0dp"
-                                        android:paddingHorizontal="12dp"
-                                        android:text="去设置"
-                                        android:textSize="12sp" />
-                                </LinearLayout>
-
-                                <View
-                                    android:id="@+id/divStepStartup"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="1dp"
-                                    android:background="@color/border_subtle" />
-
-                                <!-- Step 2: Battery -->
-                                <LinearLayout
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:gravity="center_vertical"
-                                    android:orientation="horizontal"
-                                    android:paddingHorizontal="12dp"
-                                    android:paddingVertical="8dp">
-
-                                    <TextView
-                                        android:id="@+id/tvStepBatteryBadge"
-                                        android:layout_width="20dp"
-                                        android:layout_height="20dp"
-                                        android:background="@drawable/bg_circle_dot"
-                                        android:gravity="center"
-                                        android:text="2"
-                                        android:textColor="@color/text_primary"
-                                        android:textSize="11sp"
-                                        android:textStyle="bold" />
-
-                                    <LinearLayout
-                                        android:layout_width="0dp"
-                                        android:layout_height="wrap_content"
-                                        android:layout_marginHorizontal="10dp"
-                                        android:layout_weight="1"
-                                        android:orientation="vertical">
-
-                                        <TextView
-                                            android:id="@+id/tvStepBatteryTitle"
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:text="电池优化设为「不允许」"
-                                            android:textColor="@color/text_primary"
-                                            android:textSize="12.5sp" />
-
-                                        <TextView
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:text="系统电池白名单 · 允许后台高耗电"
-                                            android:textColor="@color/text_muted"
-                                            android:textSize="11sp" />
-                                    </LinearLayout>
-
-                                    <com.google.android.material.button.MaterialButton
-                                        android:id="@+id/btnBatteryIgnore"
-                                        style="@style/Widget.Material3.Button.TonalButton"
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="32dp"
-                                        android:insetTop="0dp"
-                                        android:insetBottom="0dp"
-                                        android:minHeight="0dp"
-                                        android:paddingHorizontal="12dp"
-                                        android:text="去放行"
-                                        android:textSize="12sp" />
-                                </LinearLayout>
-
-                                <View
-                                    android:layout_width="match_parent"
-                                    android:layout_height="1dp"
-                                    android:background="@color/border_subtle" />
-
-                                <!-- Step 3: Notification -->
-                                <LinearLayout
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:gravity="center_vertical"
-                                    android:orientation="horizontal"
-                                    android:paddingHorizontal="12dp"
-                                    android:paddingVertical="8dp">
-
-                                    <TextView
-                                        android:id="@+id/tvStepNotifBadge"
-                                        android:layout_width="20dp"
-                                        android:layout_height="20dp"
-                                        android:background="@drawable/bg_circle_dot"
-                                        android:gravity="center"
-                                        android:text="3"
-                                        android:textColor="@color/text_primary"
-                                        android:textSize="11sp"
-                                        android:textStyle="bold" />
-
-                                    <LinearLayout
-                                        android:layout_width="0dp"
-                                        android:layout_height="wrap_content"
-                                        android:layout_marginHorizontal="10dp"
-                                        android:layout_weight="1"
-                                        android:orientation="vertical">
-
-                                        <TextView
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:text="常驻录制通知"
-                                            android:textColor="@color/text_primary"
-                                            android:textSize="12.5sp" />
-
-                                        <TextView
-                                            android:id="@+id/tvStepNotifSub"
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:text="前台服务通知渠道"
-                                            android:textColor="@color/text_muted"
-                                            android:textSize="11sp" />
-                                    </LinearLayout>
-
-                                    <com.google.android.material.button.MaterialButton
-                                        android:id="@+id/btnNotifPerm"
-                                        style="@style/Widget.Material3.Button.TonalButton"
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="32dp"
-                                        android:insetTop="0dp"
-                                        android:insetBottom="0dp"
-                                        android:minHeight="0dp"
-                                        android:paddingHorizontal="12dp"
-                                        android:text="去开启"
-                                        android:textSize="12sp" />
-                                </LinearLayout>
-                            </LinearLayout>
-
-                            <com.google.android.material.checkbox.MaterialCheckBox
-                                android:id="@+id/cbHuaweiManualConfirmed"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="4dp"
-                                android:minHeight="36dp"
-                                android:text="我已在系统管家中完成后台保活设置（系统无法自动检测）"
-                                android:textColor="@color/text_secondary"
-                                android:textSize="12sp" />
-                        </LinearLayout>
-                    </com.google.android.material.card.MaterialCardView>
-
+                    <LinearLayout android:id="@+id/cardOsKilled" android:layout_width="match_parent"
+                        android:layout_height="wrap_content" android:minHeight="48dp" android:gravity="center_vertical"
+                        android:paddingHorizontal="12dp" android:layout_marginTop="6dp" android:visibility="gone"
+                        android:background="@drawable/bg_tile_12dp" android:backgroundTint="@color/status_error_bg">
+                        <ImageView android:layout_width="18dp" android:layout_height="18dp"
+                            android:src="@drawable/ic_warning" app:tint="@color/status_error" android:contentDescription="@null" />
+                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                            android:layout_marginStart="8dp" android:maxLines="1" android:ellipsize="end"
+                            android:textColor="@color/status_error" android:textSize="13sp" android:id="@+id/tvOsKilledReason" />
+                        <com.google.android.material.button.MaterialButton android:id="@+id/btnResumeAfterKill"
+                            style="@style/Widget.Material3.Button.TextButton" android:layout_width="wrap_content"
+                            android:layout_height="48dp" android:text="恢复" android:minWidth="48dp" android:paddingHorizontal="6dp" />
+                    </LinearLayout>
+                    <LinearLayout android:id="@+id/keepAliveAlert" android:layout_width="match_parent"
+                        android:layout_height="wrap_content" android:minHeight="48dp" android:gravity="center_vertical"
+                        android:paddingHorizontal="12dp" android:layout_marginTop="6dp" android:visibility="gone"
+                        android:background="@drawable/bg_tile_12dp" android:backgroundTint="@color/status_warn_bg">
+                        <ImageView android:layout_width="18dp" android:layout_height="18dp"
+                            android:src="@drawable/ic_warning" app:tint="@color/status_warn" android:contentDescription="@null" />
+                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                            android:layout_marginStart="8dp" android:maxLines="1" android:ellipsize="end"
+                            android:textColor="@color/status_warn" android:textSize="13sp" android:text="锁屏保活未完成" />
+                        <ImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/ic_chevron_right" app:tint="@color/status_warn" android:contentDescription="@null" />
+                    </LinearLayout>
+                    <LinearLayout android:id="@+id/sharingBar" android:layout_width="match_parent"
+                        android:layout_height="wrap_content" android:minHeight="48dp" android:gravity="center_vertical"
+                        android:paddingHorizontal="12dp" android:layout_marginTop="6dp" android:visibility="gone"
+                        android:background="@drawable/bg_tile_12dp" android:backgroundTint="@color/status_live_bg">
+                        <ImageView android:layout_width="18dp" android:layout_height="18dp"
+                            android:src="@drawable/ic_lan_transfer" app:tint="@color/status_live" android:contentDescription="@null" />
+                        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                            android:layout_marginStart="8dp" android:maxLines="1" android:ellipsize="end"
+                            android:textColor="@color/status_live" android:textSize="13sp" android:id="@+id/tvSharing" />
+                        <com.google.android.material.button.MaterialButton android:id="@+id/btnDisconnect"
+                            style="@style/Widget.Material3.Button.TextButton" android:layout_width="wrap_content"
+                            android:layout_height="48dp" android:text="断开" android:textColor="@color/status_live" android:minWidth="48dp" android:paddingHorizontal="6dp" />
+                    </LinearLayout>
                     <!-- Hero Engine Console Card -->
                     <com.google.android.material.card.MaterialCardView
                         android:id="@+id/cardHero"
@@ -777,20 +126,11 @@
                                         android:id="@+id/tvHeroState"
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
-                                        android:text="未在监控"
+                                        android:maxLines="1" android:ellipsize="end" android:text="待命中"
                                         android:textColor="@color/text_primary"
                                         android:textSize="17sp"
                                         android:textStyle="bold" />
 
-                                    <TextView
-                                        android:id="@+id/tvHeroSub"
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:layout_marginTop="2dp"
-                                        android:lineSpacingMultiplier="1.2"
-                                        android:text="开始后每 30 秒检测开播，锁屏后继续录制"
-                                        android:textColor="@color/text_secondary"
-                                        android:textSize="12.5sp" />
                                 </LinearLayout>
 
                                 <TextView
@@ -803,14 +143,30 @@
                                     android:textColor="@color/status_rec"
                                     android:textSize="13sp"
                                     android:textStyle="bold"
-                                    android:visibility="gone" />
+                                    android:visibility="visible" />
                             </LinearLayout>
 
+                            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                                android:gravity="center_vertical" android:layout_marginVertical="8dp">
+                                <com.google.android.material.button.MaterialButton android:id="@+id/btnParams"
+                                    style="@style/Widget.Bili.Compact" android:layout_width="wrap_content" android:layout_height="44dp"
+                                    android:paddingHorizontal="12dp" app:backgroundTint="@color/bg_surface_2"
+                                    android:textColor="@color/text_primary" app:iconTint="@color/text_secondary"
+                                    app:icon="@drawable/ic_chevron_down" app:iconGravity="textEnd" />
+                                <View android:id="@+id/dirtyDot" android:layout_width="6dp" android:layout_height="6dp"
+                                    android:layout_gravity="top" android:layout_marginTop="4dp" android:visibility="gone"
+                                    android:background="@drawable/bg_circle_dot" android:backgroundTint="@color/status_rec" />
+                                <com.google.android.material.button.MaterialButton android:id="@+id/btnRestartEngine"
+                                    android:layout_width="wrap_content" android:layout_height="42dp" android:layout_marginStart="4dp"
+                                    style="@style/Widget.Bili.Compact" android:visibility="gone" android:text="需重启"
+                                    android:textColor="@color/status_rec" app:backgroundTint="@color/status_rec_bg"
+                                    app:icon="@drawable/ic_restart" app:iconTint="@color/status_rec" />
+                            </LinearLayout>
                             <!-- 4-Column Tabular Metrics Strip -->
-                            <LinearLayout
+                            <LinearLayout android:id="@+id/metricsRow" android:visibility="gone"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="14dp"
+                                android:layout_marginTop="4dp"
                                 android:layout_marginBottom="12dp"
                                 android:background="@drawable/bg_tile_12dp"
                                 android:baselineAligned="false"
@@ -873,7 +229,7 @@
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="1dp"
-                                        android:text="醒目留言"
+                                        android:text="SC"
                                         android:textColor="@color/text_muted"
                                         android:textSize="11sp" />
                                 </LinearLayout>
@@ -906,7 +262,7 @@
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="1dp"
-                                        android:text="礼物/舰长"
+                                        android:text="礼物"
                                         android:textColor="@color/text_muted"
                                         android:textSize="11sp" />
                                 </LinearLayout>
@@ -949,401 +305,20 @@
                                         android:textSize="11sp" />
                                 </LinearLayout>
                             </LinearLayout>
-
-                            <!-- Recording Preset Container -->
-                            <com.google.android.material.card.MaterialCardView
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                app:cardBackgroundColor="@color/bg_surface"
-                                app:cardCornerRadius="14dp"
-                                app:cardElevation="0dp"
-                                app:strokeColor="@color/border_subtle"
-                                app:strokeWidth="1dp">
-
-                                <LinearLayout
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:orientation="vertical"
-                                    android:padding="10dp">
-
-                                    <LinearLayout
-                                        android:layout_width="match_parent"
-                                        android:layout_height="wrap_content"
-                                        android:gravity="center_vertical"
-                                        android:orientation="horizontal"
-                                        android:paddingHorizontal="2dp"
-                                        android:paddingBottom="6dp">
-
-                                        <TextView
-                                            android:layout_width="0dp"
-                                            android:layout_height="wrap_content"
-                                            android:layout_weight="1"
-                                            android:text="录制预设"
-                                            android:textColor="@color/text_muted"
-                                            android:textSize="11sp"
-                                            android:textStyle="bold" />
-
-                                        <TextView
-                                            android:id="@+id/tvPresetRunHint"
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:text="修改后需重启生效"
-                                            android:textColor="@color/text_muted"
-                                            android:textSize="11sp"
-                                            android:visibility="gone" />
-                                    </LinearLayout>
-
-                                    <!-- 2-Column Track Cards (2-row layout prevents 360dp wrapping) -->
-                                    <LinearLayout
-                                        android:layout_width="match_parent"
-                                        android:layout_height="wrap_content"
-                                        android:baselineAligned="false"
-                                        android:orientation="horizontal">
-
-                                        <!-- Danmaku Tile -->
-                                        <LinearLayout
-                                            android:id="@+id/cardPresetDanmaku"
-                                            android:layout_width="0dp"
-                                            android:layout_height="wrap_content"
-                                            android:layout_weight="1"
-                                            android:background="@drawable/bg_tile_12dp"
-                                            android:clickable="true"
-                                            android:focusable="true"
-                                            android:orientation="vertical"
-                                            android:padding="10dp">
-
-                                            <LinearLayout
-                                                android:layout_width="match_parent"
-                                                android:layout_height="wrap_content"
-                                                android:gravity="center_vertical"
-                                                android:orientation="horizontal">
-
-                                                <FrameLayout
-                                                    android:id="@+id/tileIconDanmaku"
-                                                    android:layout_width="28dp"
-                                                    android:layout_height="28dp"
-                                                    android:background="@drawable/bg_tile_8dp"
-                                                    android:backgroundTint="@color/color_primary_container">
-
-                                                    <ImageView
-                                                        android:id="@+id/ivPresetDanmaku"
-                                                        android:layout_width="16dp"
-                                                        android:layout_height="16dp"
-                                                        android:layout_gravity="center"
-                                                        android:src="@drawable/ic_danmaku"
-                                                        app:tint="@color/color_primary" />
-                                                </FrameLayout>
-
-                                                <View
-                                                    android:layout_width="0dp"
-                                                    android:layout_height="0dp"
-                                                    android:layout_weight="1" />
-
-                                                <com.google.android.material.materialswitch.MaterialSwitch
-                                                    android:id="@+id/swQuickDanmaku"
-                                                    android:layout_width="wrap_content"
-                                                    android:layout_height="wrap_content"
-                                                    android:clickable="false"
-                                                    android:focusable="false"
-                                                    android:importantForAccessibility="no"
-                                                    android:minWidth="0dp"
-                                                    android:minHeight="0dp"
-                                                    android:scaleX="0.86"
-                                                    android:scaleY="0.86" />
-                                            </LinearLayout>
-
-                                            <TextView
-                                                android:layout_width="match_parent"
-                                                android:layout_height="wrap_content"
-                                                android:layout_marginTop="6dp"
-                                                android:ellipsize="end"
-                                                android:maxLines="1"
-                                                android:text="弹幕 XML"
-                                                android:textColor="@color/text_primary"
-                                                android:textSize="13sp"
-                                                android:textStyle="bold" />
-
-                                            <TextView
-                                                android:layout_width="match_parent"
-                                                android:layout_height="wrap_content"
-                                                android:layout_marginTop="1dp"
-                                                android:ellipsize="end"
-                                                android:maxLines="1"
-                                                android:text="SC · 礼物 · 表情"
-                                                android:textColor="@color/text_muted"
-                                                android:textSize="11sp" />
-                                        </LinearLayout>
-
-                                        <View
-                                            android:layout_width="8dp"
-                                            android:layout_height="0dp" />
-
-                                        <!-- Video Tile -->
-                                        <LinearLayout
-                                            android:id="@+id/cardPresetVideo"
-                                            android:layout_width="0dp"
-                                            android:layout_height="wrap_content"
-                                            android:layout_weight="1"
-                                            android:background="@drawable/bg_tile_12dp"
-                                            android:clickable="true"
-                                            android:focusable="true"
-                                            android:orientation="vertical"
-                                            android:padding="10dp">
-
-                                            <LinearLayout
-                                                android:layout_width="match_parent"
-                                                android:layout_height="wrap_content"
-                                                android:gravity="center_vertical"
-                                                android:orientation="horizontal">
-
-                                                <FrameLayout
-                                                    android:id="@+id/tileIconVideo"
-                                                    android:layout_width="28dp"
-                                                    android:layout_height="28dp"
-                                                    android:background="@drawable/bg_tile_8dp"
-                                                    android:backgroundTint="@color/bg_surface_3">
-
-                                                    <ImageView
-                                                        android:id="@+id/ivPresetVideo"
-                                                        android:layout_width="16dp"
-                                                        android:layout_height="16dp"
-                                                        android:layout_gravity="center"
-                                                        android:src="@drawable/ic_video"
-                                                        app:tint="@color/text_secondary" />
-                                                </FrameLayout>
-
-                                                <View
-                                                    android:layout_width="0dp"
-                                                    android:layout_height="0dp"
-                                                    android:layout_weight="1" />
-
-                                                <com.google.android.material.materialswitch.MaterialSwitch
-                                                    android:id="@+id/swQuickVideo"
-                                                    android:layout_width="wrap_content"
-                                                    android:layout_height="wrap_content"
-                                                    android:clickable="false"
-                                                    android:focusable="false"
-                                                    android:importantForAccessibility="no"
-                                                    android:minWidth="0dp"
-                                                    android:minHeight="0dp"
-                                                    android:scaleX="0.86"
-                                                    android:scaleY="0.86" />
-                                            </LinearLayout>
-
-                                            <TextView
-                                                android:layout_width="match_parent"
-                                                android:layout_height="wrap_content"
-                                                android:layout_marginTop="6dp"
-                                                android:ellipsize="end"
-                                                android:maxLines="1"
-                                                android:text="直播视频"
-                                                android:textColor="@color/text_primary"
-                                                android:textSize="13sp"
-                                                android:textStyle="bold" />
-
-                                            <TextView
-                                                android:id="@+id/tvQuickVideoSub"
-                                                android:layout_width="match_parent"
-                                                android:layout_height="wrap_content"
-                                                android:layout_marginTop="1dp"
-                                                android:ellipsize="end"
-                                                android:maxLines="1"
-                                                android:text="已关闭"
-                                                android:textColor="@color/text_muted"
-                                                android:textSize="11sp" />
-                                        </LinearLayout>
-                                    </LinearLayout>
-
-                                    <!-- Format Segmented Switch + Quick Quality Picker -->
-                                    <LinearLayout
-                                        android:id="@+id/layoutVideoFormatRow"
-                                        android:layout_width="match_parent"
-                                        android:layout_height="wrap_content"
-                                        android:layout_marginTop="8dp"
-                                        android:gravity="center_vertical"
-                                        android:orientation="horizontal"
-                                        android:visibility="gone">
-
-                                        <com.google.android.material.button.MaterialButtonToggleGroup
-                                            android:id="@+id/segQuickFormat"
-                                            android:layout_width="0dp"
-                                            android:layout_height="40dp"
-                                            android:layout_weight="1"
-                                            app:checkedButton="@+id/btnQuickFmtFlv"
-                                            app:selectionRequired="true"
-                                            app:singleSelection="true">
-
-                                            <com.google.android.material.button.MaterialButton
-                                                android:id="@id/btnQuickFmtFlv"
-                                                style="@style/Widget.Bili.SegmentedButton"
-                                                android:layout_width="0dp"
-                                                android:layout_height="match_parent"
-                                                android:layout_weight="0.88"
-                                                android:autoSizeMaxTextSize="12sp"
-                                                android:autoSizeMinTextSize="10sp"
-                                                android:autoSizeTextType="uniform"
-                                                android:checkable="true"
-                                                android:maxLines="1"
-                                                android:paddingHorizontal="4dp"
-                                                android:text="FLV 原流" />
-
-                                            <com.google.android.material.button.MaterialButton
-                                                android:id="@+id/btnQuickFmtMp4"
-                                                style="@style/Widget.Bili.SegmentedButton"
-                                                android:layout_width="0dp"
-                                                android:layout_height="match_parent"
-                                                android:layout_weight="1.12"
-                                                android:autoSizeMaxTextSize="12sp"
-                                                android:autoSizeMinTextSize="10sp"
-                                                android:autoSizeTextType="uniform"
-                                                android:checkable="true"
-                                                android:maxLines="1"
-                                                android:paddingHorizontal="4dp"
-                                                android:text="MP4 自动封装" />
-                                        </com.google.android.material.button.MaterialButtonToggleGroup>
-
-                                        <com.google.android.material.button.MaterialButton
-                                            android:id="@+id/btnQuickQuality"
-                                            style="@style/Widget.Material3.Button.OutlinedButton"
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="40dp"
-                                            android:layout_marginStart="8dp"
-                                            android:insetTop="0dp"
-                                            android:insetBottom="0dp"
-                                            android:minWidth="0dp"
-                                            android:minHeight="0dp"
-                                            android:paddingHorizontal="10dp"
-                                            android:text="原画"
-                                            android:textColor="@color/text_primary"
-                                            android:textSize="12sp"
-                                            app:cornerRadius="10dp"
-                                            app:icon="@drawable/ic_chevron_down"
-                                            app:iconGravity="textEnd"
-                                            app:iconPadding="4dp"
-                                            app:iconSize="15dp"
-                                            app:iconTint="@color/text_secondary"
-                                            app:strokeColor="@color/border_outline" />
-                                    </LinearLayout>
-
-                                    <TextView
-                                        android:id="@+id/tvPresetHint"
-                                        android:layout_width="match_parent"
-                                        android:layout_height="wrap_content"
-                                        android:layout_marginTop="7dp"
-                                        android:lineSpacingMultiplier="1.2"
-                                        android:paddingHorizontal="2dp"
-                                        android:text="只录弹幕 XML · 打开「直播视频」后可选择 FLV / MP4"
-                                        android:textColor="@color/text_muted"
-                                        android:textSize="11.5sp" />
-                                </LinearLayout>
-                            </com.google.android.material.card.MaterialCardView>
-
-                            <!-- Primary CTA Row -->
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="12dp"
-                                android:orientation="horizontal">
-
-                                <com.google.android.material.button.MaterialButton
-                                    android:id="@+id/btnToggleEngine"
-                                    style="@style/Widget.Material3.Button"
-                                    android:layout_width="0dp"
-                                    android:layout_height="50dp"
-                                    android:layout_weight="1"
-                                    android:insetTop="0dp"
-                                    android:insetBottom="0dp"
-                                    android:text="开始监控录制"
-                                    android:textColor="@color/color_on_primary"
-                                    android:textSize="15.5sp"
-                                    android:textStyle="bold"
-                                    app:backgroundTint="@color/color_primary"
-                                    app:cornerRadius="16dp"
-                                    app:icon="@drawable/ic_record_start"
-                                    app:iconGravity="textStart"
-                                    app:iconPadding="8dp"
-                                    app:iconSize="20dp"
-                                    app:iconTint="@color/color_on_primary" />
-
-                                <com.google.android.material.button.MaterialButton
-                                    android:id="@+id/btnRestartEngine"
-                                    style="@style/Widget.Material3.Button.OutlinedButton"
-                                    android:layout_width="50dp"
-                                    android:layout_height="50dp"
-                                    android:layout_marginStart="8dp"
-                                    android:contentDescription="重启录制"
-                                    android:insetLeft="0dp"
-                                    android:insetTop="0dp"
-                                    android:insetRight="0dp"
-                                    android:insetBottom="0dp"
-                                    android:padding="0dp"
-                                    android:visibility="gone"
-                                    app:cornerRadius="16dp"
-                                    app:icon="@drawable/ic_restart"
-                                    app:iconGravity="textStart"
-                                    app:iconPadding="0dp"
-                                    app:iconSize="20dp"
-                                    app:iconTint="@color/text_primary"
-                                    app:strokeColor="@color/border_outline" />
-                            </LinearLayout>
-
-                            <!-- Mid-Recording Non-Interrupting Cut Button -->
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnSplitNow"
-                                style="@style/Widget.Material3.Button.TonalButton"
-                                android:layout_width="match_parent"
-                                android:layout_height="42dp"
-                                android:layout_marginTop="8dp"
-                                android:insetTop="0dp"
-                                android:insetBottom="0dp"
-                                android:text="中途截断生成文件（不中断录制）"
-                                android:textColor="@color/color_on_secondary_container"
-                                android:textSize="13sp"
-                                android:textStyle="bold"
-                                android:visibility="gone"
-                                app:backgroundTint="@color/color_secondary_container"
-                                app:cornerRadius="14dp"
-                                app:icon="@drawable/ic_cut"
-                                app:iconGravity="textStart"
-                                app:iconPadding="6dp"
-                                app:iconSize="17dp"
-                                app:iconTint="@color/color_on_secondary_container" />
-
-                            <!-- Inline Dirty Config Banner -->
-                            <LinearLayout
-                                android:id="@+id/bannerDirty"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="10dp"
-                                android:background="@drawable/bg_tile_12dp"
-                                android:backgroundTint="@color/status_warn_bg"
-                                android:gravity="center_vertical"
-                                android:orientation="horizontal"
-                                android:paddingVertical="6dp"
-                                android:paddingStart="12dp"
-                                android:paddingEnd="6dp"
-                                android:visibility="gone">
-
-                                <TextView
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:text="配置已变更，重启录制后生效"
-                                    android:textColor="@color/status_warn"
-                                    android:textSize="12sp"
-                                    android:textStyle="bold" />
-
-                                <com.google.android.material.button.MaterialButton
-                                    android:id="@+id/btnBannerRestart"
-                                    style="@style/Widget.Material3.Button.TextButton"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="32dp"
-                                    android:insetTop="0dp"
-                                    android:insetBottom="0dp"
-                                    android:minHeight="0dp"
-                                    android:text="立即重启"
-                                    android:textColor="@color/status_warn"
-                                    android:textSize="12sp" />
+                            <LinearLayout android:id="@+id/recordActions" android:layout_width="match_parent"
+                                android:layout_height="wrap_content" android:gravity="center_vertical">
+                                <com.google.android.material.button.MaterialButton android:id="@+id/btnMarkNow"
+                                    style="@style/Widget.Bili.Compact" android:layout_width="0dp" android:layout_height="48dp"
+                                    android:layout_weight="1" android:text="打点" app:icon="@drawable/ic_bookmark_pin" android:layout_marginEnd="4dp" android:visibility="gone" />
+                                <com.google.android.material.button.MaterialButton android:id="@+id/btnCapture"
+                                    style="@style/Widget.Bili.Compact" android:layout_width="0dp" android:layout_height="48dp"
+                                    android:layout_weight="1" android:text="抓拍" app:icon="@drawable/ic_replay_capture" android:layout_marginEnd="4dp" android:visibility="gone" />
+                                <com.google.android.material.button.MaterialButton android:id="@+id/btnSplitNow"
+                                    style="@style/Widget.Bili.Compact" android:layout_width="0dp" android:layout_height="48dp"
+                                    android:layout_weight="1" android:text="截断" app:icon="@drawable/ic_cut" android:layout_marginEnd="4dp" android:visibility="gone" />
+                                <com.google.android.material.button.MaterialButton android:id="@+id/btnToggleEngine"
+                                    style="@style/Widget.Bili.Compact" android:layout_width="0dp" android:layout_height="48dp"
+                                    android:layout_weight="1" android:text="开始录制" app:icon="@drawable/ic_record_start"  />
                             </LinearLayout>
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
@@ -1352,7 +327,7 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="18dp"
+                        android:layout_marginTop="8dp"
                         android:layout_marginBottom="8dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
@@ -1360,7 +335,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="监控房间"
+                            android:text="房间"
                             android:textColor="@color/text_primary"
                             android:textSize="15sp"
                             android:textStyle="bold" />
@@ -1393,20 +368,10 @@
                             app:iconSize="20dp" />
 
                         <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnAddRoom"
-                            style="@style/Widget.Material3.Button.TonalButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="38dp"
-                            android:layout_marginStart="2dp"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:minHeight="0dp"
-                            android:paddingHorizontal="12dp"
-                            android:text="添加"
-                            android:textSize="12.5sp"
-                            app:icon="@drawable/ic_add"
-                            app:iconPadding="4dp"
-                            app:iconSize="16dp" />
+                            android:id="@+id/btnAddRoom" style="@style/Widget.Bili.IconButton"
+                            android:layout_width="48dp" android:layout_height="48dp"
+                            android:contentDescription="添加直播间" app:icon="@drawable/ic_add"
+                            app:iconTint="@color/color_primary" app:iconSize="24dp" />
                     </LinearLayout>
 
                     <LinearLayout
@@ -1414,801 +379,114 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical" />
-
-                    <LinearLayout
-                        android:id="@+id/btnAddRoomFooter"
-                        android:layout_width="match_parent"
-                        android:layout_height="48dp"
-                        android:background="@drawable/bg_card_dashed"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:orientation="horizontal">
-
-                        <ImageView
-                            android:layout_width="18dp"
-                            android:layout_height="18dp"
-                            android:src="@drawable/ic_add"
-                            app:tint="@color/text_secondary" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="6dp"
-                            android:text="添加直播间（房间号或链接）"
-                            android:textColor="@color/text_secondary"
-                            android:textSize="13sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
                 </LinearLayout>
             </androidx.core.widget.NestedScrollView>
 
             <!-- ==================== TAB 2: FILES ==================== -->
-            <androidx.core.widget.NestedScrollView
-                android:id="@+id/tabFiles"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:clipToPadding="false"
-                android:paddingHorizontal="16dp"
-                android:paddingTop="4dp"
-                android:paddingBottom="18dp"
-                android:visibility="gone">
+            <LinearLayout android:id="@+id/tabFiles" android:layout_width="match_parent"
+                android:layout_height="match_parent" android:orientation="vertical"
+                android:paddingHorizontal="16dp" android:visibility="gone">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:gravity="center_vertical" android:layout_marginBottom="8dp">
+                    <com.google.android.material.button.MaterialButton android:id="@+id/quickSearch"
+                        style="@style/Widget.Bili.Compact" android:layout_width="0dp" android:layout_height="46dp"
+                        android:layout_weight="1" android:text="搜弹幕（跨场）" android:gravity="start|center_vertical"
+                        android:paddingHorizontal="12dp" app:backgroundTint="@color/bg_surface"
+                        android:textColor="@color/text_secondary" app:iconTint="@color/text_secondary"
+                        app:icon="@drawable/ic_chat_search" app:iconPadding="6dp" />
+                    <TextView android:id="@+id/tvStorageFree" android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" android:layout_marginStart="6dp"
+                        android:textSize="11sp" android:minHeight="48dp" android:gravity="center" android:textColor="@color/text_muted" />
+                    <com.google.android.material.button.MaterialButton android:id="@+id/btnToggleFileSelect"
+        style="@style/Widget.Material3.Button.TextButton" android:layout_width="wrap_content"
+                    android:layout_height="48dp" android:text="多选" android:minWidth="48dp" android:paddingHorizontal="6dp" />
+                </LinearLayout>
+                <com.google.android.material.button.MaterialButtonToggleGroup
+                    android:id="@+id/segFileFilter"
+                    android:layout_width="match_parent"
+                    android:layout_height="38dp"
+                    app:checkedButton="@+id/btnFilterDanmaku"
+                    app:selectionRequired="true"
+                    app:singleSelection="true">
 
-                <LinearLayout
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@id/btnFilterDanmaku"
+                        style="@style/Widget.Bili.SegmentedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:checkable="true"
+                        android:text="弹幕 XML (0)" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnFilterVideo"
+                        style="@style/Widget.Bili.SegmentedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:checkable="true"
+                        android:text="直播视频 (0)" />
+                </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardFileBatchHeader"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical">
+                    android:layout_marginTop="10dp"
+                    android:visibility="gone"
+                    app:cardBackgroundColor="@color/bg_surface_2"
+                    app:cardCornerRadius="12dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="@color/border_outline"
+                    app:strokeWidth="1dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:layout_marginBottom="10dp"
                         android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:minHeight="44dp"
+                        android:orientation="horizontal"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="6dp"
+                        android:paddingVertical="4dp">
 
                         <TextView
+                            android:id="@+id/tvBatchSelectSummary"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="录制文件"
+                            android:ellipsize="end"
+                            android:fontFeatureSettings="tnum"
+                            android:maxLines="2"
+                            android:text="已选 0 项"
                             android:textColor="@color/text_primary"
-                            android:textSize="18sp"
+                            android:textSize="12.5sp"
                             android:textStyle="bold" />
 
-                        <LinearLayout
-                            android:layout_width="wrap_content"
-                            android:layout_height="26dp"
-                            android:background="@drawable/bg_pill_rounded"
-                            android:backgroundTint="@color/bg_surface_2"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal"
-                            android:paddingHorizontal="9dp">
-
-                            <ImageView
-                                android:layout_width="14dp"
-                                android:layout_height="14dp"
-                                android:src="@drawable/ic_storage"
-                                app:tint="@color/text_secondary" />
-
-                            <TextView
-                                android:id="@+id/tvStorageFree"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="4dp"
-                                android:fontFeatureSettings="tnum"
-                                android:text="可用 --"
-                                android:textColor="@color/text_secondary"
-                                android:textSize="11.5sp" />
-                        </LinearLayout>
-
                         <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnToggleFileSelect"
+                            android:id="@+id/btnBatchSelectAll"
                             style="@style/Widget.Material3.Button.TextButton"
                             android:layout_width="wrap_content"
                             android:layout_height="36dp"
-                            android:layout_marginStart="4dp"
                             android:insetTop="0dp"
                             android:insetBottom="0dp"
                             android:minWidth="0dp"
-                            android:minHeight="0dp"
                             android:paddingHorizontal="10dp"
-                            android:text="多选"
-                            android:textSize="13sp"
-                            android:textStyle="bold"
-                            android:visibility="gone" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnRefreshFiles"
-                            style="@style/Widget.Bili.IconButton"
-                            android:layout_width="48dp"
-                            android:layout_height="48dp"
-                            android:layout_marginStart="4dp"
-                            android:contentDescription="刷新列表"
-                            app:icon="@drawable/ic_refresh"
-                            app:iconSize="20dp" />
+                            android:text="全选本页"
+                            android:textSize="12.5sp" />
                     </LinearLayout>
-
-                    <com.google.android.material.button.MaterialButtonToggleGroup
-                        android:id="@+id/segFileFilter"
-                        android:layout_width="match_parent"
-                        android:layout_height="38dp"
-                        app:checkedButton="@+id/btnFilterDanmaku"
-                        app:selectionRequired="true"
-                        app:singleSelection="true">
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@id/btnFilterDanmaku"
-                            style="@style/Widget.Bili.SegmentedButton"
-                            android:layout_width="0dp"
-                            android:layout_height="match_parent"
-                            android:layout_weight="1"
-                            android:checkable="true"
-                            android:text="弹幕 XML (0)" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnFilterVideo"
-                            style="@style/Widget.Bili.SegmentedButton"
-                            android:layout_width="0dp"
-                            android:layout_height="match_parent"
-                            android:layout_weight="1"
-                            android:checkable="true"
-                            android:text="直播视频 (0)" />
-                    </com.google.android.material.button.MaterialButtonToggleGroup>
-
-                    <com.google.android.material.card.MaterialCardView
-                        android:id="@+id/cardFileBatchHeader"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:visibility="gone"
-                        app:cardBackgroundColor="@color/bg_surface_2"
-                        app:cardCornerRadius="12dp"
-                        app:cardElevation="0dp"
-                        app:strokeColor="@color/border_outline"
-                        app:strokeWidth="1dp">
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:gravity="center_vertical"
-                            android:minHeight="44dp"
-                            android:orientation="horizontal"
-                            android:paddingStart="12dp"
-                            android:paddingEnd="6dp"
-                            android:paddingVertical="4dp">
-
-                            <TextView
-                                android:id="@+id/tvBatchSelectSummary"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:ellipsize="end"
-                                android:fontFeatureSettings="tnum"
-                                android:maxLines="2"
-                                android:text="点击卡片勾选，可跨标签选视频与弹幕"
-                                android:textColor="@color/text_primary"
-                                android:textSize="12.5sp"
-                                android:textStyle="bold" />
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnBatchSelectAll"
-                                style="@style/Widget.Material3.Button.TextButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="36dp"
-                                android:insetTop="0dp"
-                                android:insetBottom="0dp"
-                                android:minWidth="0dp"
-                                android:paddingHorizontal="10dp"
-                                android:text="全选本页"
-                                android:textSize="12.5sp" />
-                        </LinearLayout>
-                    </com.google.android.material.card.MaterialCardView>
-
+                </com.google.android.material.card.MaterialCardView>
+                <androidx.core.widget.NestedScrollView android:layout_width="match_parent"
+                    android:layout_height="0dp" android:layout_weight="1">
                     <LinearLayout
                         android:id="@+id/filesContainer"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
                         android:orientation="vertical" />
-
-                    <TextView
-                        android:id="@+id/tvActiveFilesHint"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:gravity="center"
-                        android:lineSpacingMultiplier="1.3"
-                        android:text="XML / FLV 导出到 Download/BiliDanmaku/ · MP4 存入相册"
-                        android:textColor="@color/text_muted"
-                        android:textSize="11.5sp" />
-                </LinearLayout>
-            </androidx.core.widget.NestedScrollView>
-
-            <!-- ==================== TAB 3: ACCOUNT ==================== -->
-            <androidx.core.widget.NestedScrollView
-                android:id="@+id/tabAccount"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:clipToPadding="false"
-                android:paddingHorizontal="16dp"
-                android:paddingTop="4dp"
-                android:paddingBottom="18dp"
-                android:visibility="gone">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical">
-
-                    <!-- Account Status Hero Card -->
-                    <com.google.android.material.card.MaterialCardView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        app:cardBackgroundColor="@color/bg_surface"
-                        app:cardCornerRadius="16dp"
-                        app:cardElevation="0dp"
-                        app:strokeColor="@color/border_subtle"
-                        app:strokeWidth="1dp">
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="vertical"
-                            android:padding="14dp">
-
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:gravity="center_vertical"
-                                android:orientation="horizontal">
-
-                                <FrameLayout
-                                    android:id="@+id/vAccountAvatarBg"
-                                    android:layout_width="52dp"
-                                    android:layout_height="52dp"
-                                    android:background="@drawable/bg_circle_dot"
-                                    android:backgroundTint="@color/bg_surface_3">
-
-                                    <ImageView
-                                        android:id="@+id/ivAccountAvatar"
-                                        android:layout_width="28dp"
-                                        android:layout_height="28dp"
-                                        android:layout_gravity="center"
-                                        android:src="@drawable/ic_nav_account"
-                                        app:tint="@color/text_muted" />
-                                </FrameLayout>
-
-                                <LinearLayout
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginStart="12dp"
-                                    android:layout_weight="1"
-                                    android:orientation="vertical">
-
-                                    <LinearLayout
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:gravity="center_vertical"
-                                        android:orientation="horizontal">
-
-                                        <TextView
-                                            android:id="@+id/tvAccountTitle"
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:text="匿名模式"
-                                            android:textColor="@color/text_primary"
-                                            android:textSize="16sp"
-                                            android:textStyle="bold" />
-
-                                        <TextView
-                                            android:id="@+id/tvAccountBadge"
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:layout_marginStart="6dp"
-                                            android:background="@drawable/bg_pill_rounded"
-                                            android:paddingHorizontal="8dp"
-                                            android:paddingVertical="2dp"
-                                            android:text="未登录"
-                                            android:textColor="@color/text_secondary"
-                                            android:textSize="11sp"
-                                            android:textStyle="bold" />
-                                    </LinearLayout>
-
-                                    <TextView
-                                        android:id="@+id/tvCookieStatus"
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:layout_marginTop="3dp"
-                                        android:lineSpacingMultiplier="1.25"
-                                        android:text="可直接录弹幕、SC 与表情；观众昵称脱敏，视频多为「超清 250」"
-                                        android:textColor="@color/text_secondary"
-                                        android:textSize="12sp" />
-                                </LinearLayout>
-                            </LinearLayout>
-
-                            <!-- 3-Column Capability Strip -->
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="12dp"
-                                android:baselineAligned="false"
-                                android:orientation="horizontal">
-
-                                <LinearLayout
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:background="@drawable/bg_tile_12dp"
-                                    android:orientation="vertical"
-                                    android:padding="8dp">
-
-                                    <TextView
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:text="弹幕 / SC"
-                                        android:textColor="@color/text_muted"
-                                        android:textSize="11sp" />
-
-                                    <TextView
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:layout_marginTop="2dp"
-                                        android:text="可录"
-                                        android:textColor="@color/text_primary"
-                                        android:textSize="12.5sp"
-                                        android:textStyle="bold" />
-                                </LinearLayout>
-
-                                <LinearLayout
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginHorizontal="6dp"
-                                    android:layout_weight="1"
-                                    android:background="@drawable/bg_tile_12dp"
-                                    android:orientation="vertical"
-                                    android:padding="8dp">
-
-                                    <TextView
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:text="观众昵称"
-                                        android:textColor="@color/text_muted"
-                                        android:textSize="11sp" />
-
-                                    <TextView
-                                        android:id="@+id/tvCapNickname"
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:layout_marginTop="2dp"
-                                        android:text="脱敏"
-                                        android:textColor="@color/text_muted"
-                                        android:textSize="12.5sp"
-                                        android:textStyle="bold" />
-                                </LinearLayout>
-
-                                <LinearLayout
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:background="@drawable/bg_tile_12dp"
-                                    android:orientation="vertical"
-                                    android:padding="8dp">
-
-                                    <TextView
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:text="视频上限"
-                                        android:textColor="@color/text_muted"
-                                        android:textSize="11sp" />
-
-                                    <TextView
-                                        android:id="@+id/tvCapQuality"
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:layout_marginTop="2dp"
-                                        android:maxLines="1"
-                                        android:text="超清 250"
-                                        android:textColor="@color/text_muted"
-                                        android:textSize="12.5sp"
-                                        android:textStyle="bold" />
-                                </LinearLayout>
-                            </LinearLayout>
-
-                            <LinearLayout
-                                android:id="@+id/layoutAccountActions"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="12dp"
-                                android:orientation="horizontal"
-                                android:visibility="gone">
-
-                                <com.google.android.material.button.MaterialButton
-                                    android:id="@+id/btnVerifyCookie"
-                                    style="@style/Widget.Material3.Button.TonalButton"
-                                    android:layout_width="0dp"
-                                    android:layout_height="38dp"
-                                    android:layout_weight="1"
-                                    android:insetTop="0dp"
-                                    android:insetBottom="0dp"
-                                    android:minHeight="0dp"
-                                    android:text="在线校验"
-                                    android:textColor="@color/color_on_secondary_container"
-                                    android:textSize="13sp"
-                                    app:backgroundTint="@color/color_secondary_container" />
-
-                                <com.google.android.material.button.MaterialButton
-                                    android:id="@+id/btnClearCookie"
-                                    style="@style/Widget.Material3.Button.OutlinedButton"
-                                    android:layout_width="0dp"
-                                    android:layout_height="38dp"
-                                    android:layout_marginStart="8dp"
-                                    android:layout_weight="1"
-                                    android:insetTop="0dp"
-                                    android:insetBottom="0dp"
-                                    android:minHeight="0dp"
-                                    android:text="退出登录"
-                                    android:textSize="13sp"
-                                    app:strokeColor="@color/border_outline" />
-                            </LinearLayout>
-                        </LinearLayout>
-                    </com.google.android.material.card.MaterialCardView>
-
-                    <!-- QR Code Login Card -->
-                    <com.google.android.material.card.MaterialCardView
-                        android:id="@+id/cardQrLogin"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        app:cardBackgroundColor="@color/bg_surface"
-                        app:cardCornerRadius="16dp"
-                        app:cardElevation="0dp"
-                        app:strokeColor="@color/border_subtle"
-                        app:strokeWidth="1dp">
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:gravity="center_horizontal"
-                            android:orientation="vertical"
-                            android:padding="14dp">
-
-                            <TextView
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:text="扫码登录（本机单手完成）"
-                                android:textColor="@color/text_primary"
-                                android:textSize="15sp"
-                                android:textStyle="bold" />
-
-                            <!-- 3-Step Visual Guide -->
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="12dp"
-                                android:baselineAligned="false"
-                                android:orientation="horizontal">
-
-                                <LinearLayout
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:gravity="center_horizontal"
-                                    android:orientation="vertical">
-
-                                    <TextView
-                                        android:layout_width="24dp"
-                                        android:layout_height="24dp"
-                                        android:background="@drawable/bg_circle_dot"
-                                        android:backgroundTint="@color/color_primary_container"
-                                        android:gravity="center"
-                                        android:text="1"
-                                        android:textColor="@color/color_on_primary_container"
-                                        android:textSize="12sp"
-                                        android:textStyle="bold" />
-
-                                    <TextView
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:layout_marginTop="4dp"
-                                        android:gravity="center"
-                                        android:text="生成二维码"
-                                        android:textColor="@color/text_secondary"
-                                        android:textSize="11sp" />
-                                </LinearLayout>
-
-                                <LinearLayout
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:gravity="center_horizontal"
-                                    android:orientation="vertical">
-
-                                    <TextView
-                                        android:layout_width="24dp"
-                                        android:layout_height="24dp"
-                                        android:background="@drawable/bg_circle_dot"
-                                        android:backgroundTint="@color/color_primary_container"
-                                        android:gravity="center"
-                                        android:text="2"
-                                        android:textColor="@color/color_on_primary_container"
-                                        android:textSize="12sp"
-                                        android:textStyle="bold" />
-
-                                    <TextView
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:layout_marginTop="4dp"
-                                        android:gravity="center"
-                                        android:text="保存到相册"
-                                        android:textColor="@color/text_secondary"
-                                        android:textSize="11sp" />
-                                </LinearLayout>
-
-                                <LinearLayout
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:gravity="center_horizontal"
-                                    android:orientation="vertical">
-
-                                    <TextView
-                                        android:layout_width="24dp"
-                                        android:layout_height="24dp"
-                                        android:background="@drawable/bg_circle_dot"
-                                        android:backgroundTint="@color/color_primary_container"
-                                        android:gravity="center"
-                                        android:text="3"
-                                        android:textColor="@color/color_on_primary_container"
-                                        android:textSize="12sp"
-                                        android:textStyle="bold" />
-
-                                    <TextView
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:layout_marginTop="4dp"
-                                        android:gravity="center"
-                                        android:text="B站扫一扫\n→ 相册识别"
-                                        android:textColor="@color/text_secondary"
-                                        android:textSize="11sp" />
-                                </LinearLayout>
-                            </LinearLayout>
-
-                            <LinearLayout
-                                android:id="@+id/layoutQrContainer"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="12dp"
-                                android:gravity="center_horizontal"
-                                android:orientation="vertical"
-                                android:visibility="gone">
-
-                                <FrameLayout
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:background="@drawable/bg_qr_frame"
-                                    android:padding="10dp">
-
-                                    <ImageView
-                                        android:id="@+id/ivQrCode"
-                                        android:layout_width="180dp"
-                                        android:layout_height="180dp"
-                                        android:contentDescription="B站登录二维码" />
-                                </FrameLayout>
-
-                                <TextView
-                                    android:id="@+id/tvQrStatus"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="8dp"
-                                    android:gravity="center"
-                                    android:text="等待扫码..."
-                                    android:textColor="@color/color_secondary"
-                                    android:textSize="12.5sp"
-                                    android:textStyle="bold" />
-                            </LinearLayout>
-
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="12dp"
-                                android:orientation="horizontal">
-
-                                <com.google.android.material.button.MaterialButton
-                                    android:id="@+id/btnStartQr"
-                                    style="@style/Widget.Material3.Button"
-                                    android:layout_width="0dp"
-                                    android:layout_height="42dp"
-                                    android:layout_weight="1"
-                                    android:insetTop="0dp"
-                                    android:insetBottom="0dp"
-                                    android:text="生成二维码"
-                                    android:textSize="13sp"
-                                    app:icon="@drawable/ic_qr"
-                                    app:iconGravity="textStart"
-                                    app:iconPadding="6dp"
-                                    app:iconSize="17dp" />
-
-                                <com.google.android.material.button.MaterialButton
-                                    android:id="@+id/btnCancelQr"
-                                    style="@style/Widget.Material3.Button.OutlinedButton"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="42dp"
-                                    android:layout_marginStart="8dp"
-                                    android:insetTop="0dp"
-                                    android:insetBottom="0dp"
-                                    android:text="取消"
-                                    android:textSize="13sp"
-                                    android:visibility="gone" />
-                            </LinearLayout>
-
-                            <LinearLayout
-                                android:id="@+id/qrActionsRow"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="8dp"
-                                android:orientation="horizontal"
-                                android:visibility="gone">
-
-                                <com.google.android.material.button.MaterialButton
-                                    android:id="@+id/btnSaveQrGallery"
-                                    style="@style/Widget.Material3.Button.TonalButton"
-                                    android:layout_width="0dp"
-                                    android:layout_height="38dp"
-                                    android:layout_weight="1"
-                                    android:insetTop="0dp"
-                                    android:insetBottom="0dp"
-                                    android:text="存到相册"
-                                    android:textSize="12.5sp"
-                                    app:icon="@drawable/ic_export"
-                                    app:iconGravity="textStart"
-                                    app:iconPadding="5dp"
-                                    app:iconSize="16dp" />
-
-                                <com.google.android.material.button.MaterialButton
-                                    android:id="@+id/btnOpenBiliApp"
-                                    style="@style/Widget.Material3.Button.TonalButton"
-                                    android:layout_width="0dp"
-                                    android:layout_height="38dp"
-                                    android:layout_marginStart="8dp"
-                                    android:layout_weight="1"
-                                    android:insetTop="0dp"
-                                    android:insetBottom="0dp"
-                                    android:text="打开 B站"
-                                    android:textColor="@color/color_on_secondary_container"
-                                    android:textSize="12.5sp"
-                                    app:backgroundTint="@color/color_secondary_container"
-                                    app:icon="@drawable/ic_open_external"
-                                    app:iconGravity="textStart"
-                                    app:iconPadding="5dp"
-                                    app:iconSize="16dp"
-                                    app:iconTint="@color/color_on_secondary_container" />
-                            </LinearLayout>
-                        </LinearLayout>
-                    </com.google.android.material.card.MaterialCardView>
-
-                    <!-- Collapsible Manual Cookie Card -->
-                    <com.google.android.material.card.MaterialCardView
-                        android:id="@+id/cardManualCookie"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        app:cardBackgroundColor="@color/bg_surface"
-                        app:cardCornerRadius="16dp"
-                        app:cardElevation="0dp"
-                        app:strokeColor="@color/border_subtle"
-                        app:strokeWidth="1dp">
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="vertical">
-
-                            <LinearLayout
-                                android:id="@+id/btnToggleManualCookie"
-                                android:layout_width="match_parent"
-                                android:layout_height="54dp"
-                                android:background="?attr/selectableItemBackground"
-                                android:clickable="true"
-                                android:focusable="true"
-                                android:gravity="center_vertical"
-                                android:orientation="horizontal"
-                                android:paddingHorizontal="14dp">
-
-                                <ImageView
-                                    android:layout_width="20dp"
-                                    android:layout_height="20dp"
-                                    android:src="@drawable/ic_key"
-                                    app:tint="@color/text_secondary" />
-
-                                <LinearLayout
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginStart="10dp"
-                                    android:layout_weight="1"
-                                    android:orientation="vertical">
-
-                                    <TextView
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:text="手动粘贴 Cookie"
-                                        android:textColor="@color/text_primary"
-                                        android:textSize="13.5sp"
-                                        android:textStyle="bold" />
-
-                                    <TextView
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:text="高级 · 适合已在电脑浏览器登录"
-                                        android:textColor="@color/text_muted"
-                                        android:textSize="11sp" />
-                                </LinearLayout>
-
-                                <ImageView
-                                    android:id="@+id/ivManualCookieChevron"
-                                    android:layout_width="20dp"
-                                    android:layout_height="20dp"
-                                    android:src="@drawable/ic_chevron_down"
-                                    app:tint="@color/text_secondary" />
-                            </LinearLayout>
-
-                            <LinearLayout
-                                android:id="@+id/layoutManualCookieBody"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:orientation="vertical"
-                                android:paddingHorizontal="14dp"
-                                android:paddingBottom="14dp"
-                                android:visibility="gone">
-
-                                <com.google.android.material.textfield.TextInputLayout
-                                    android:id="@+id/tilManualCookie"
-                                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:hint="浏览器 Cookie"
-                                    app:boxCornerRadiusBottomEnd="12dp"
-                                    app:boxCornerRadiusBottomStart="12dp"
-                                    app:boxCornerRadiusTopEnd="12dp"
-                                    app:boxCornerRadiusTopStart="12dp"
-                                    app:helperText="仅保存在本机应用私有目录，不会上传"
-                                    app:placeholderText="SESSDATA=...; bili_jct=...; DedeUserID=...; buvid3=..."
-                                    app:placeholderTextColor="@color/text_muted">
-
-                                    <com.google.android.material.textfield.TextInputEditText
-                                        android:id="@+id/etManualCookie"
-                                        android:layout_width="match_parent"
-                                        android:layout_height="wrap_content"
-                                        android:fontFamily="monospace"
-                                        android:gravity="top|start"
-                                        android:inputType="textMultiLine"
-                                        android:minLines="3"
-                                        android:textSize="12sp" />
-                                </com.google.android.material.textfield.TextInputLayout>
-
-                                <LinearLayout
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="10dp"
-                                    android:gravity="end">
-
-                                    <com.google.android.material.button.MaterialButton
-                                        android:id="@+id/btnSaveManualCookie"
-                                        style="@style/Widget.Material3.Button.TonalButton"
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="38dp"
-                                        android:insetTop="0dp"
-                                        android:insetBottom="0dp"
-                                        android:text="校验并保存"
-                                        android:textSize="13sp" />
-                                </LinearLayout>
-                            </LinearLayout>
-                        </LinearLayout>
-                    </com.google.android.material.card.MaterialCardView>
-                </LinearLayout>
-            </androidx.core.widget.NestedScrollView>
-
-            <!-- ==================== TAB 4: SETTINGS ==================== -->
+                </androidx.core.widget.NestedScrollView>
+            </LinearLayout>
+            <!-- ==================== TAB 3: SETTINGS ==================== -->
             <androidx.core.widget.NestedScrollView
                 android:id="@+id/tabSettings"
                 android:layout_width="match_parent"
@@ -2231,6 +509,26 @@
                         android:layout_height="wrap_content"
                         android:orientation="vertical">
 
+                        <LinearLayout android:id="@+id/rowAccount" android:layout_width="match_parent"
+                            android:layout_height="wrap_content" android:padding="16dp" android:gravity="center_vertical"
+                            android:background="@drawable/bg_tile_12dp" android:backgroundTint="@color/bg_surface"
+                            android:foreground="?attr/selectableItemBackground" android:layout_marginBottom="8dp">
+                            <ImageView android:layout_width="36dp" android:layout_height="36dp" android:padding="8dp"
+                                android:background="@drawable/bg_circle_avatar" android:src="@drawable/ic_nav_account"
+                                app:tint="@color/color_primary" android:contentDescription="@null" />
+                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                                android:layout_weight="1" android:orientation="vertical" android:layout_marginHorizontal="12dp">
+                                <TextView android:id="@+id/tvAccountName" android:layout_width="match_parent"
+                                    android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end"
+                                    android:textStyle="bold" android:textSize="16sp" android:textColor="@color/text_primary" />
+                                <TextView android:id="@+id/tvAccountSummary" android:layout_width="match_parent"
+                                    android:layout_height="wrap_content" android:layout_marginTop="4dp"
+                                    android:textSize="13sp" android:textColor="@color/text_secondary" />
+                            </LinearLayout>
+                            <ImageView android:layout_width="20dp" android:layout_height="20dp"
+                                android:src="@drawable/ic_chevron_right" app:tint="@color/text_secondary"
+                                android:contentDescription="@null" />
+                        </LinearLayout>
                         <!-- Group 1: Danmaku Capture -->
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -2373,14 +671,6 @@
                                             android:text="清晰度"
                                             android:textColor="@color/text_primary"
                                             android:textSize="14sp" />
-
-                                        <TextView
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:layout_marginTop="2dp"
-                                            android:text="匿名多降为超清 250，登录后可请求原画/蓝光"
-                                            android:textColor="@color/text_muted"
-                                            android:textSize="11.5sp" />
                                     </LinearLayout>
 
                                     <TextView
@@ -2428,14 +718,6 @@
                                             android:text="转 MP4 后保留原 FLV"
                                             android:textColor="@color/text_primary"
                                             android:textSize="14sp" />
-
-                                        <TextView
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:layout_marginTop="2dp"
-                                            android:text="仅「MP4 自动封装」模式可用"
-                                            android:textColor="@color/text_muted"
-                                            android:textSize="11.5sp" />
                                     </LinearLayout>
 
                                     <com.google.android.material.materialswitch.MaterialSwitch
@@ -2473,14 +755,6 @@
                                             android:text="仅 Wi-Fi 录视频"
                                             android:textColor="@color/text_primary"
                                             android:textSize="14sp" />
-
-                                        <TextView
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:layout_marginTop="2dp"
-                                            android:text="断开 Wi-Fi 暂停视频，弹幕不停"
-                                            android:textColor="@color/text_muted"
-                                            android:textSize="11.5sp" />
                                     </LinearLayout>
 
                                     <com.google.android.material.materialswitch.MaterialSwitch
@@ -2692,14 +966,6 @@
                                             android:text="单场播完自动停止"
                                             android:textColor="@color/text_primary"
                                             android:textSize="14sp" />
-
-                                        <TextView
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:layout_marginTop="2dp"
-                                            android:text="手机省电推荐"
-                                            android:textColor="@color/text_muted"
-                                            android:textSize="11.5sp" />
                                     </LinearLayout>
 
                                     <com.google.android.material.materialswitch.MaterialSwitch
@@ -2778,7 +1044,7 @@
                                         android:layout_width="0dp"
                                         android:layout_height="wrap_content"
                                         android:layout_weight="1"
-                                        android:text="后台锁屏保活检查"
+                                        android:text="后台保活"
                                         android:textColor="@color/text_primary"
                                         android:textSize="14sp" />
 
@@ -2912,7 +1178,7 @@
                             android:gravity="center"
                             android:minHeight="48dp"
                             android:paddingVertical="12dp"
-                            android:text="修改即时保存 · 录制中修改将提示重启"
+                            android:text="口袋切片机"
                             android:textColor="@color/text_muted"
                             android:textSize="11.5sp" />
                     </LinearLayout>
@@ -2952,6 +1218,7 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnBatchExport"
+                    android:paddingHorizontal="4dp"
                     style="@style/Widget.Material3.Button.TonalButton"
                     android:layout_width="0dp"
                     android:layout_height="44dp"
@@ -2969,6 +1236,7 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnBatchShare"
+                    android:paddingHorizontal="4dp"
                     style="@style/Widget.Material3.Button"
                     android:layout_width="0dp"
                     android:layout_height="44dp"
@@ -2990,8 +1258,10 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnBatchDelete"
-                    style="@style/Widget.Bili.IconButton"
-                    android:layout_width="44dp"
+                    style="@style/Widget.Bili.Compact"
+                    android:text="删除" android:textColor="@color/status_error"
+                    app:backgroundTint="@color/status_error_bg"
+                    android:layout_width="0dp" android:layout_weight="1"
                     android:layout_height="44dp"
                     android:layout_marginStart="4dp"
                     android:contentDescription="删除选中文件"

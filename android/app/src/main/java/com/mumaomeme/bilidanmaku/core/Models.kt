@@ -30,6 +30,7 @@ data class AppConfig(
     val videoQualityQn: Int = 10000,
     val videoWifiOnly: Boolean = true,
     val videoMinFreeMb: Int = 2048,
+    val replayMinutes: Int = 0,
     val videoSplitSizeMb: Int = 2048,
     val videoPreferAvc: Boolean = true,
     val videoOutputFormat: String = "flv",
@@ -145,8 +146,9 @@ data class ActiveSessionInfo(
     val danmakuReady: Boolean = false,
     val videoReady: Boolean = false,
     val isCutting: Boolean = false,
+    val replayMinutes: Int = 0,
 ) {
-    fun canCut(mode: CutMode): Boolean = !isCutting && when (mode) {
+    fun canCut(mode: CutMode): Boolean = !isCutting && (replayMinutes==0 || mode==CutMode.DANMAKU_SNAPSHOT) && when (mode) {
         CutMode.VIDEO_ONLY -> videoReady
         CutMode.DANMAKU_SPLIT, CutMode.DANMAKU_SNAPSHOT -> danmakuReady
         CutMode.BOTH_SYNC -> videoReady || danmakuReady

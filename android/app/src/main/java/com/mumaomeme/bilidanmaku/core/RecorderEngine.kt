@@ -50,6 +50,7 @@ class RecorderEngine(
         _snapshot.update { it.copy(videoRemuxPaths = paths, videoFilesRevision = it.videoFilesRevision + 1) }
     }
     private val videoRecovery = engineScope.async {
+        java.io.File(configStore.videoDir,".replay").deleteRecursively()
         val recovered = LiveVideoRecorder.recoverOrphanedVideos(configStore.videoDir, logger)
         if (recovered.isNotEmpty()) _snapshot.update { it.copy(videoFilesRevision = it.videoFilesRevision + 1) }
     }
@@ -366,6 +367,32 @@ class RecorderEngine(
 
     private fun notifyXmlPublished() {
         _snapshot.update { it.copy(xmlFilesRevision = it.xmlFilesRevision + 1) }
+    }
+
+    private val capturing = java.util.concurrent.atomic.AtomicBoolean()
+    suspend fun captureNow(): String = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        if (!capturing.compareAndSet(false,true)) return@withContext "正在保存抓拍"
+        try {
+            var error = ""
+            val count = workers.count { worker ->
+                runCatching { worker.capture() }.onFailure { error = it.message ?: "抓拍失败" }.getOrDefault(false)
+            }
+            if (count>0) "已保存 $count 组 MP4、XML 和 ASS  $error" else error.ifBlank { "等待回溯缓存就绪" }
+        } finally { capturing.set(false) }
+    }
+
+    suspend fun markNow(now: Long = System.currentTimeMillis()): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        var failed = 0
+        val results = workers.mapNotNull { worker ->
+            runCatching { worker.bookmark(now) }.onFailure { failed++ }.getOrNull()
+        }
+        val saved = results.count { it }
+        when {
+            failed > 0 -> "已标记 $saved 个房间，$failed 个保存失败"
+            saved > 0 -> "已标记 $saved 个直播间"
+            results.isNotEmpty() -> "刚刚已标记"
+            else -> "暂无正在录制的房间"
+        }
     }
 
     @Synchronized

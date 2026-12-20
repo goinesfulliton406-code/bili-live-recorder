@@ -52,4 +52,10 @@
     <color name="log_level_info">#5CCBF2</color>
     <color name="log_level_warn">#FFB648</color>
     <color name="log_level_error">#FF6B6B</color>
+    <color name="bookmark_accent">#0284C7</color>
+    <color name="chapter_accent">#7853AD</color>
+    <color name="curve_bar">#73DF477B</color>
+    <color name="curve_halo">#260077A3</color>
+    <color name="curve_sc">#C57808</color>
+    <color name="curve_gap">#80778090</color>
 </resources>

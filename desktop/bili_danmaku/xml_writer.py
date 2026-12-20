@@ -58,6 +58,7 @@ class SessionMetadata:
     live_start_time: str
     record_start_time: str
     last_event_time: str
+    chapters: list[dict] = field(default_factory=list)
     counts: dict[str, int] = field(default_factory=lambda: {"d": 0, "sc": 0, "gift": 0})
 
 
@@ -136,6 +137,17 @@ def _assemble_xml_file(
         os.fsync(out_f.fileno())
 
     os.replace(assembling_path, final_path)
+    from .danmaku_tools import load_danmaku_xml, analyze_highlights, report_clips
+    doc = load_danmaku_xml(final_path)
+    report = analyze_highlights(doc)
+    _atomic_write_json(final_path.with_suffix(".session.json"), dict(
+        schema_version=2, room_id=meta.room_id, uid=meta.uid, user_name=meta.user_name,
+        room_title=meta.room_title, live_start_time=meta.live_start_time, record_start_time=meta.record_start_time,
+        record_offset_sec=report.record_offset_sec, segment_index=0, segments=[], gaps=[], video_file="",
+        analysis_preset="standard", xml_file=final_path.name, chapters=meta.chapters, bookmarks=[],
+        highlights=[{k:v for k,v in asdict(c).items() if k not in ("source","manual")} for c in report_clips(report)],
+        super_chats=[dict(time_sec=sc.time_sec-report.record_offset_sec,price=sc.price_value,user=sc.user,
+                          uid=sc.uid,message=sc.message) for sc in doc.super_chats]))
     return final_path
 
 
@@ -199,6 +211,7 @@ class XmlSessionWriter:
                     live_start_time=str(raw.get("live_start_time") or format_utc_iso(live_start_utc)),
                     record_start_time=str(raw.get("record_start_time") or now_iso),
                     last_event_time=now_iso,
+                    chapters=list(raw.get("chapters") or []),
                     counts=dict(raw.get("counts") or {"d": 0, "sc": 0, "gift": 0}),
                 )
                 LOGGER.info(
@@ -238,6 +251,7 @@ class XmlSessionWriter:
         area: str | None = None,
         parent_area: str | None = None,
         user_name: str | None = None,
+        chapter: bool = False,
     ) -> None:
         if self._closed:
             return
@@ -251,6 +265,10 @@ class XmlSessionWriter:
         if parent_area is not None and parent_area != self.meta.parent_area:
             self.meta.parent_area = parent_area
             changed = True
+        if changed and chapter:
+            zero = datetime.fromisoformat(self.meta.record_start_time.replace("Z","+00:00"))
+            self.meta.chapters.append(dict(time_sec=max(0,(datetime.now(timezone.utc)-zero).total_seconds()),
+                                           title=self.meta.room_title,area=self.meta.area,parent_area=self.meta.parent_area))
         if user_name is not None and user_name and user_name != self.meta.user_name:
             self.meta.user_name = user_name
             changed = True
@@ -345,6 +363,7 @@ def recover_orphaned_sessions(
                 live_start_time=str(raw.get("live_start_time") or format_utc_iso(datetime.now(timezone.utc))),
                 record_start_time=str(raw.get("record_start_time") or format_utc_iso(datetime.now(timezone.utc))),
                 last_event_time=str(raw.get("last_event_time") or format_utc_iso(datetime.now(timezone.utc))),
+                chapters=list(raw.get("chapters") or []),
                 counts=dict(raw.get("counts") or {"d": 0, "sc": 0, "gift": 0}),
             )
             end_dt = datetime.fromisoformat(meta.last_event_time.replace("Z", "+00:00"))

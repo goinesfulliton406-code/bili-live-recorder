@@ -70,6 +70,8 @@ class LiveVideoRecorder(
     private val noConfigSplitTimeoutMs: Long = NO_CONFIG_SPLIT_TIMEOUT_MS,
     private val guardSplitTimeoutMs: Long = GUARD_SPLIT_TIMEOUT_MS,
 ) {
+    @Volatile internal var ring: ReplayRing? = null
+    internal var onSpan: ((VideoSpan) -> Unit)? = null
     @Volatile var isActivelyRecording = false
         private set
     @Volatile var isSplitting = false
@@ -105,7 +107,7 @@ class LiveVideoRecorder(
     private val splitLock = Any()
     private var pendingSplit: SplitRequest? = null
 
-    val isSplitReady: Boolean get() = isActivelyRecording && segmentBytesWritten >= MIN_SEGMENT_BYTES
+    val isSplitReady: Boolean get() = appCfg.replayMinutes == 0 && isActivelyRecording && segmentBytesWritten >= MIN_SEGMENT_BYTES
 
     suspend fun splitSegmentNow(): VideoSplitResult = splitSegmentNow(CutOperation())
 
@@ -369,6 +371,8 @@ class LiveVideoRecorder(
         var continuationCommitted = false
         var isContinuationPart = false
         val inspector = FlvStreamInspector(keyframeSplitTimeoutMs, noConfigSplitTimeoutMs)
+        var partStart: Long? = null
+        var cutEnd: Long? = null
         var fallbackReconnectSplit = false
 
         fun closeCurrentOutput() {
@@ -402,6 +406,10 @@ class LiveVideoRecorder(
             return if (current.length() >= MIN_SEGMENT_BYTES || (isContinuationPart && continuationCommitted)) {
                 publishVideo(videoDir, current) { published ->
                     segmentCount++
+                    val start = partStart ?: inspector.mediaStart
+                    val finish = cutEnd ?: inspector.lastMediaWallClockMs
+                    if (start != null && finish != null && finish > start)
+                        onSpan?.invoke(VideoSpan(published.name,start,finish))
                     onFinalized(published)
                 }
             } else {
@@ -414,6 +422,22 @@ class LiveVideoRecorder(
             call.execute().use { response ->
                 if (!response.isSuccessful) throw IOException("视频线路 HTTP ${response.code}")
                 val input = response.body?.byteStream() ?: throw IOException("视频响应为空")
+                if (appCfg.replayMinutes > 0) {
+                    val dir = File(videoDir,".replay/" + java.util.UUID.randomUUID())
+                    ReplayRing(dir,appCfg.replayMinutes*60000L).use { buffer ->
+                        ring = buffer
+                        isActivelyRecording = true
+                        setState("回溯缓存中 · " + appCfg.replayMinutes + " 分钟","")
+                        var update = elapsedMs()
+                        try {
+                            buffer.consume(input) { n ->
+                                totalBytesWritten += n
+                                if (elapsedMs()-update >= 1000) { update = elapsedMs(); onStateChanged() }
+                            }
+                        } finally { ring = null }
+                    }
+                    return false
+                }
                 if (!hasValidFlvHeader(input)) throw IOException("视频响应缺少 FLV 文件头")
                 if (call.isCanceled()) return false
 
@@ -444,7 +468,10 @@ class LiveVideoRecorder(
 
                 fun startRollover(point: VideoCutPoint, request: SplitRequest): Boolean {
                     if (!claimSplit(request, SplitPhase.COMMITTING, call)) return false
+                    cutEnd = point.wallClockMs
                     val (published, remuxQueued) = publishCurrentStaging(inspector.lastCompleteOffset)
+                    partStart = cutEnd
+                    cutEnd = null
                     if (published == null) throw IOException("当前视频分段数据不足，未能生成文件")
                     val result = VideoSplitResult(
                         published, point.wallClockMs, remuxQueued, CutStatus.SEAMLESS, mediaClock = point,
@@ -713,6 +740,7 @@ class LiveVideoRecorder(
         private var videoEncoding: String? = null
         private var tagTrailer = 0
         private var rolloverKeyframe = false
+        val mediaStart get() = firstMediaDts?.let { firstMediaWallClockMs }
         private var firstMediaDts: Long? = null
         private var firstMediaWallClockMs = 0L
         var lastMediaWallClockMs: Long? = null

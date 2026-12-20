@@ -65,10 +65,18 @@ data class SessionMetadata(
     var priorGiftCount: Int = 0,
     val recentDanmakuKeys: List<String> = emptyList(),
     val recentScKeys: List<String> = emptyList(),
+    var chapters: List<Chapter> = emptyList(),
+    var spans: List<VideoSpan> = emptyList(),
+    var marks: List<Long> = emptyList(),
+    var lastMarkMs: Long = 0,
     val recentGiftKeys: List<String> = emptyList(),
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("session_key", sessionKey)
+        put("chapters",JSONArray(chapters.map { it.json() }))
+        put("spans",JSONArray(spans.map { it.json() }))
+        put("marks_ms", JSONArray(marks))
+        put("last_mark_ms", lastMarkMs)
         put("user_name", userName)
         put("uid", uid)
         put("room_id", roomId)
@@ -120,9 +128,19 @@ data class SessionMetadata(
             val broadcastStart = obj.optLong("broadcast_start_time_ms", liveStart).takeIf { it > 0L } ?: liveStart
             fun keys(name: String): List<String> {
                 val array = obj.optJSONArray(name) ?: return emptyList()
-                return (maxOf(0, array.length() - 500) until array.length()).map(array::getString)
+                return (maxOf(0, array.length() - 500) until array.length()).mapNotNull { array.opt(it) as? String }
             }
             return SessionMetadata(
+                chapters = obj.rows("chapters").mapNotNull {
+                    val time = it.optLong("ms", -1L)
+                    if (time < 0) null else Chapter(time, it.optString("title"), it.optString("area"), it.optString("parent_area"))
+                },
+                spans = obj.rows("spans").mapNotNull {
+                    val file = it.optString("file")
+                    val start = it.optLong("start", -1L)
+                    val end = it.optLong("end", -1L)
+                    if (file.isBlank() || start < 0 || end <= start) null else VideoSpan(file, start, end)
+                },
                 sessionKey = obj.optString("session_key", fallbackKey).ifBlank { fallbackKey },
                 userName = obj.optString("user_name", "").ifBlank { obj.optLong("uid", 0L).toString() },
                 uid = obj.optLong("uid", 0L),
@@ -147,6 +165,10 @@ data class SessionMetadata(
                 priorGiftCount = prior?.optInt("gift", 0)?.coerceAtLeast(0) ?: 0,
                 recentDanmakuKeys = keys("recent_d"),
                 recentScKeys = keys("recent_sc"),
+                marks = obj.optJSONArray("marks_ms")?.let { a ->
+                    (0 until a.length()).mapNotNull { a.optLong(it, -1L).takeIf { ms -> ms >= 0 } }
+                }.orEmpty(),
+                lastMarkMs = obj.optLong("last_mark_ms", 0),
                 recentGiftKeys = keys("recent_gift"),
             )
         }
@@ -287,11 +309,21 @@ class XmlSessionWriter private constructor(
         }
     }
 
+    fun recordSpan(span: VideoSpan) = synchronized(ioLock) {
+        if (!closed) {
+            finishPendingCut()
+            val updated = meta.copy(spans = meta.spans + span)
+            writeMetadata(metaFile,updated)
+            meta = updated
+        }
+    }
+
     fun updateMetadata(
         roomTitle: String? = null,
         area: String? = null,
         parentArea: String? = null,
         userName: String? = null,
+        chapterMs: Long? = null,
     ) {
         synchronized(ioLock) {
             if (closed) return
@@ -303,6 +335,8 @@ class XmlSessionWriter private constructor(
                 userName = userName?.takeIf { it.isNotBlank() } ?: meta.userName,
             )
             if (updated != meta) {
+                if (chapterMs != null && (updated.roomTitle != meta.roomTitle || updated.area != meta.area || updated.parentArea != meta.parentArea))
+                    updated.chapters = meta.chapters + Chapter(chapterMs,updated.roomTitle,updated.area,updated.parentArea)
                 writeMetadata(metaFile, updated)
                 meta = updated
             }
@@ -401,6 +435,17 @@ class XmlSessionWriter private constructor(
         true
     }
 
+    fun bookmark(now: Long): Boolean = synchronized(ioLock) {
+        if (closed) return false
+        finishPendingCut()
+        if (meta.lastMarkMs > 0 && now - meta.lastMarkMs < 3000) return false
+        val updated = meta.copy(marks = meta.marks + now, lastMarkMs = now,
+            lastEventTimeMs = maxOf(meta.lastEventTimeMs, now))
+        writeMetadata(metaFile, updated)
+        meta = updated
+        true
+    }
+
     fun flushEvents() {
         val flushed = synchronized(ioLock) {
             if (closed || eventsSinceDiskFlush <= 0) return
@@ -410,6 +455,49 @@ class XmlSessionWriter private constructor(
             }.isSuccess
         }
         if (flushed) onDiskFlushed?.invoke()
+    }
+
+    /** Freeze a byte boundary, then stream the requested interval outside the writer lock.
+     * The open descriptor survives normal staging cleanup on Android. */
+    fun exportReplay(start: Long, end: Long, xml: File) {
+        require(end > start && !xml.exists())
+        val (info,input,size) = synchronized(ioLock) {
+            check(!closed)
+            finishPendingCut()
+            val info = meta.copy(liveStartTimeMs=start,recordStartTimeMs=start,lastEventTimeMs=end,
+                marks=meta.marks.filter { it in start until end },
+                chapters=meta.chapters.filter { it.ms in start until end }, spans=emptyList(),segmentIndex=0)
+            Triple(info,eventsJsonlFile.inputStream(),appendOffset)
+        }
+        val temp = File(xml.parentFile,xml.name+".assembling")
+        try {
+            input.use { stream ->
+                val limited = object: java.io.FilterInputStream(stream) {
+                    var remaining = size
+                    override fun read(b: ByteArray, off: Int, len: Int): Int {
+                        if (remaining==0L) return -1
+                        val n = super.read(b,off,minOf(len.toLong(),remaining).toInt())
+                        if (n>0) remaining -= n
+                        return n
+                    }
+                }
+                temp.bufferedWriter().use { out ->
+                    out.write(renderXmlHeader(info,end))
+                    limited.bufferedReader().forEachLine { line ->
+                        val text = when (val ev = parseJsonlEvent(line)) {
+                            is ParsedEvent.Danmaku -> if (ev.tsMs in start until end) ev.toXmlLine(start) else ""
+                            is ParsedEvent.SuperChat -> if (ev.tsMs in start until end) ev.toXmlLine(start) else ""
+                            is ParsedEvent.Gift -> if (ev.tsMs in start until end) ev.toXmlLine(start) else ""
+                            else -> ""
+                        }
+                        out.write(text)
+                    }
+                    out.write("</i>\n")
+                }
+            }
+            moveAtomic(temp,xml)
+            PocketSession.publish(xml,info)
+        } finally { temp.delete() }
     }
 
     /**
@@ -465,10 +553,16 @@ class XmlSessionWriter private constructor(
                 val frozenKey = "${meta.sessionKey}_cut_${part}_${cutTimeMs}_${System.nanoTime()}"
                 val old = meta.copy()
                 val frozen = old.copy(
+                    chapters = old.chapters.filter { it.ms < cutTimeMs },
+                    spans = old.spans.filter { it.start < cutTimeMs },
+                    marks = old.marks.filter { it < cutTimeMs },
                     sessionKey = frozenKey, lastEventTimeMs = cutTimeMs,
                     published = false, targetFileName = "", segmentIndex = part, frozen = true,
                 )
                 val next = old.copy(
+                    chapters = old.chapters.filter { it.ms >= cutTimeMs },
+                    spans = old.spans.filter { it.end > cutTimeMs },
+                    marks = old.marks.filter { it >= cutTimeMs },
                     liveStartTimeMs = cutTimeMs, recordStartTimeMs = cutTimeMs,
                     lastEventTimeMs = cutTimeMs, targetFileName = "", segmentIndex = part + 1,
                     danmakuCount = 0, scCount = 0, giftCount = 0,
@@ -1015,6 +1109,7 @@ class XmlSessionWriter private constructor(
             if (meta.targetFileName.isNotBlank()) {
                 val existing = File(outputDir, meta.targetFileName)
                 if (isCompleteXmlFile(existing)) {
+                    PocketSession.publish(existing, meta)
                     meta.published = true
                     runCatching { writeMetadata(metaFile, meta) }
                     for (f in listOf(eventsJsonlFile, metaFile)) {
@@ -1090,6 +1185,7 @@ class XmlSessionWriter private constructor(
                 }
 
                 moveAtomic(assemblingFile, finalFile)
+                PocketSession.publish(finalFile, meta)
             } finally {
                 Files.deleteIfExists(assemblingFile.toPath())
             }
@@ -1152,7 +1248,7 @@ class XmlSessionWriter private constructor(
                         }
                     }
 
-                    var endMs = meta.lastEventTimeMs
+                    var endMs = maxOf(meta.lastEventTimeMs, meta.marks.lastOrNull() ?: 0L)
                     if (!meta.frozen && eventsFile.isFile && eventsFile.lastModified() > endMs) {
                         endMs = eventsFile.lastModified()
                     }

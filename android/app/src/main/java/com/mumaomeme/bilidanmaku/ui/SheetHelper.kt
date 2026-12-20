@@ -17,6 +17,15 @@ import com.mumaomeme.bilidanmaku.R
 
 object SheetHelper {
 
+    internal fun pocket(context: Context, @androidx.annotation.LayoutRes layout: Int): BottomSheetDialog =
+        BottomSheetDialog(context, R.style.ThemeOverlay_Bili_BottomSheetDialog).apply {
+            setContentView(layout)
+            behavior.maxHeight = (context.resources.displayMetrics.heightPixels * .9f).toInt()
+            behavior.skipCollapsed = true
+            behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+            findViewById<View>(R.id.closeSheet)?.setOnClickListener { dismiss() }
+        }
+
     data class ActionItem(
         @DrawableRes val iconRes: Int,
         val label: String,
@@ -222,4 +231,14 @@ object SheetHelper {
         dialog.setContentView(view)
         dialog.show()
     }
+}
+
+internal fun <T : View> BottomSheetDialog.child(id: Int): T = requireNotNull(findViewById<T>(id))
+
+internal fun Context.copyClip(clip: android.content.ClipData): Boolean = try {
+    checkNotNull(getSystemService(android.content.ClipboardManager::class.java)).setPrimaryClip(clip)
+    true
+} catch (_: RuntimeException) {
+    android.widget.Toast.makeText(this, "无法访问剪贴板", android.widget.Toast.LENGTH_SHORT).show()
+    false
 }
