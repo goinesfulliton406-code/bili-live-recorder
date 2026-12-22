@@ -5,7 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.util.AttributeSet
 import android.util.LruCache
-import android.util.Xml
+import com.mumaomeme.bilidanmaku.core.density
 import android.view.View
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.lifecycle.lifecycleScope
@@ -13,7 +13,6 @@ import com.mumaomeme.bilidanmaku.R
 import java.io.File
 import kotlin.math.sqrt
 import kotlinx.coroutines.*
-import org.xmlpull.v1.XmlPullParser
 
 /** Cache only density bins. Do not retain chat contents, views, or activities. */
 class MiniSparklineView(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
@@ -22,39 +21,6 @@ class MiniSparklineView(context: Context, attrs: AttributeSet? = null) : View(co
         val cache = LruCache<Key, IntArray>(160)
         @OptIn(ExperimentalCoroutinesApi::class)
         val workers = Dispatchers.IO.limitedParallelism(2)
-
-        // Coarsen in pairs as the timeline grows. Memory stays fixed even for long broadcasts.
-        suspend fun density(file: File): IntArray {
-            val bins = IntArray(1024)
-            var step = 0.25
-            var last = 0.0
-            file.inputStream().buffered().use { input ->
-                val parser = Xml.newPullParser()
-                parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
-                parser.setInput(input, "UTF-8")
-                try {
-                    while (parser.next() != XmlPullParser.END_DOCUMENT) {
-                        currentCoroutineContext().ensureActive()
-                        if (parser.eventType != XmlPullParser.START_TAG || parser.name != "d") continue
-                        val time = parser.getAttributeValue(null, "p")?.substringBefore(',')?.toDoubleOrNull() ?: continue
-                        if (!time.isFinite() || time < 0.0) continue
-                        while (time / step >= bins.size) {
-                            for (i in 0 until bins.size / 2) bins[i] = bins[i * 2] + bins[i * 2 + 1]
-                            bins.fill(0, bins.size / 2)
-                            step *= 2
-                        }
-                        bins[(time / step).toInt()]++
-                        last = maxOf(last, time)
-                    }
-                } catch (_: org.xmlpull.v1.XmlPullParserException) {
-                    // Older interrupted recordings may end before their closing tag.
-                }
-            }
-            val bars = IntArray(64)
-            val used = (last / step).toInt() + 1
-            for (i in 0 until used) bars[i * bars.size / used] += bins[i]
-            return bars
-        }
     }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -84,7 +50,7 @@ class MiniSparklineView(context: Context, attrs: AttributeSet? = null) : View(co
         job = findViewTreeLifecycleOwner()?.lifecycleScope?.launch {
             val result = try {
                 withContext(workers) {
-                    cache.get(current) ?: density(current.file).also { cache.put(current, it) }
+                    cache.get(current) ?: density(current.file) { ensureActive(); true }.also { cache.put(current, it) }
                 }
             } catch (e: CancellationException) {
                 throw e

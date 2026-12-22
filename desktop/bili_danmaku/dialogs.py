@@ -17,7 +17,7 @@ class Panel:
     def __init__(self, app, title, hint):
         self.app = app
         self.win = tk.Toplevel(app.root)
-        self.win.title("口袋切片机 · v2.0.1    |    "+title)
+        self.win.title("口袋切片机 · v3.0.0    |    "+title)
         self.win.transient(app.root)
         self.win.resizable(False,False)
         self.stop = threading.Event()
@@ -313,7 +313,7 @@ class RelayDialog(Panel):
     def library(self):
         for child in self.body.winfo_children():
             child.destroy()
-        self.win.title("口袋切片机 · v2.0.1    |    手机录播库")
+        self.win.title("口袋切片机 · v3.0.0    |    手机录播库")
         p = self.px
         self.files,self.checked,self.filter = [],set(),"全部"
         self.header = self.row(0)
@@ -550,7 +550,7 @@ class RelayDialog(Panel):
             self.bar["value"] = 100
             self.status.set(f"已下载并校验 {len(saved)} 个文件")
             xml = next((p for p in saved if p.suffix.lower()==".xml"),None)
-            if xml and messagebox.askyesno("口袋切片机 · v2.0.1","已通过 SHA-256 校验。载入 "+xml.stem+" 开始剪辑？",parent=self.win):
+            if xml and messagebox.askyesno("口袋切片机 · v3.0.0","已通过 SHA-256 校验。载入 "+xml.stem+" 开始剪辑？",parent=self.win):
                 self.close()
                 session = xml.parent/"session.json"
                 self.app.load_initial_path(session if session in saved else xml)

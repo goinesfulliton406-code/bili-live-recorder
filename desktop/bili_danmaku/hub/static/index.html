@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>口袋切片机 v3.0.0</title>
+<link rel="stylesheet" href="/style.css">
+<script defer src="/app.js"></script>
+<script defer src="/recorder.js"></script>
+<script defer src="/clip.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#E13B72"/>
+    <path d="M8 13Q8 10 11 10H29Q32 10 32 13V23Q32 29 20 33Q8 29 8 23Z" fill="white"/>
+    <path fill="#E13B72" d="M17 15L26 20.5L17 26Z"/><path d="M25 5V13M21 9H29" stroke="#FFB9CE" stroke-width="2.5" stroke-linecap="round"/>
+  </svg>口袋切片机<small class="version">v3.0.0</small></div>
+  <nav><button data-tab="phone">手机互联</button><button data-tab="record">电脑录制</button><button data-tab="clip">切片压制</button></nav>
+  <div class="right"><button id="loginPill" data-op="account">未登录</button><span id="connection" class="pill">等待连接</span><button id="settings" title="更改保存目录" aria-label="更改保存目录"></button></div>
+</header>
+<main>
+<section id="phone">
+  <div id="pairing" class="center"><div class="welcome panel">
+    <div class="qr"><div id="codeImage"></div><div class="pin">配对码 <strong id="pin">------</strong></div></div>
+    <div class="instructions"><div class="eyebrow">手机互联</div><h1>扫码连接手机</h1>
+      <p>让手机和电脑连接到同一局域网</p>
+      <ol><li>打开手机上的「口袋切片机」</li><li>点顶栏右上角「连电脑」，扫描左侧二维码</li></ol>
+      <label for="nic">电脑局域网地址</label>
+      <div class="row"><select id="nic"></select><button id="refreshPair" class="outline"></button></div>
+      <small id="address"></small>
+      <small class="pair-help" title="在 Windows 防火墙中，允许本次启动工作台的 pythonw.exe 或 python.exe 通过当前可信网络。">扫码无响应？确认同一 Wi-Fi、手机已关闭 VPN，并检查电脑防火墙放行设置。</small>
+    </div>
+  </div></div>
+  <div id="library" hidden>
+    <div id="overview"></div>
+    <div class="panel split">
+      <aside><h2>素材管理</h2><div id="categories"></div></aside>
+      <article>
+        <div class="toolbar row">
+          <button class="primary" id="download"></button><button class="outline" id="toClip"></button>
+          <label class="search"><span id="glass"></span><input type="search" id="search" placeholder="搜索主播、标题或文件" aria-label="搜索素材"></label>
+          <div class="segments"><button id="grid" aria-label="网格" title="网格"></button><button id="list" aria-label="列表" title="列表"></button></div>
+          <button id="refresh" aria-label="刷新" title="刷新"></button>
+        </div>
+        <div id="filters" class="row"></div>
+        <div id="timeline"></div>
+      </article>
+    </div>
+    <footer class="panel"><div id="destination"></div><div id="progress"></div><div id="actions" class="row"></div></footer>
+  </div>
+</section>
+<section id="record" hidden>
+  <div id="console" class="panel"></div>
+  <div class="row tools">
+    <button class="primary" data-op="add">添加直播间</button>
+    <button class="outline" data-op="follow">从 B 站关注导入</button>
+    <button data-op="refresh">刷新状态</button>
+    <button data-op="open-dir">打开录播目录</button>
+  </div>
+  <div id="rooms"></div>
+  <div id="finished" class="panel"></div>
+</section>
+<section id="clip" hidden><div id="clipEmpty" class="center"><div class="workspace panel">
+  <span class="feature pink" id="scissors"></span><h1>切片压制</h1>
+  <p>选择场次 JSON、弹幕 XML 或录播视频，分析高能、导出字幕或压制片段。</p>
+  <button class="primary" id="pickFile">选择素材</button><button data-clip="tk">经典 Tk 窗口</button>
+  <div id="recent"></div>
+</div></div>
+<div id="workbench" hidden>
+  <div class="panel row material">
+    <span class="feature pink" data-glyph="video"></span>
+    <div class="clipInfo"><h2 class="ellipsis" id="clipTitle"></h2><div class="row" id="badges"></div></div>
+    <button data-clip="pick" class="outline" data-glyph="folder">选择素材</button>
+    <div class="segments"><button data-clip="standard">普通场</button><button data-clip="singing">歌回</button></div>
+    <button data-clip="search" data-glyph="search">跨场搜弹幕</button>
+    <button data-clip="recap" data-glyph="recap" class="pink">战报长图</button>
+    <button data-clip="tk" class="subtle">经典 Tk 窗口</button>
+  </div>
+  <div class="panel curveCard">
+    <div class="row clipHead"><h3 data-glyph="chart">弹幕高能曲线</h3><span id="clipStats"></span>
+      <div class="row legend"><span>弹幕密度</span><span>醒目留言</span><span>章节</span><span>视频缺口</span></div>
+    </div>
+    <div id="plot"><canvas id="curve" aria-label="弹幕密度曲线，点击选择片段"></canvas><div id="tip" hidden></div></div>
+  </div>
+  <div class="clipGrid">
+    <div class="panel cuts">
+      <div class="row clipHead"><h3 data-glyph="clip">高能切片与时间轴</h3><span id="clipCount"></span>
+        <button class="subtle" data-clip="check" id="checkAll">全选</button></div>
+      <div id="moments"></div>
+      <div class="row range"><label>起点<input id="cutStart" placeholder="00:00"></label>
+        <label>终点<input id="cutEnd" placeholder="00:00"></label>
+        <label>偏移秒<input id="offset" type="number" step="0.1"></label>
+        <button data-clip="add" class="pink" data-glyph="plus">加入队列</button></div>
+      <div class="row cutActions"><button data-clip="copy" data-glyph="copy" class="outline">复制 B 站空降时间轴</button>
+        <button data-clip="edl" data-glyph="session" class="outline">导出 EDL</button>
+        <button data-clip="whole" class="subtle">选取整场</button></div>
+    </div>
+    <div class="panel exportCard">
+      <div class="row clipHead"><h3 data-glyph="settings">弹幕样式与导出压制</h3><span class="pill" id="ffmpeg"></span></div>
+      <div class="row settingsGrid"><label>字号<input id="fontSize" type="number" value="60" min="28" max="96"></label>
+        <label>轨道数<input id="lanes" type="number" value="8" min="1" max="16"></label>
+        <label>EDL 帧率<select id="fps"><option value="30">30 FPS</option><option value="60">60 FPS</option></select></label></div>
+      <div class="row toggles"><label>B 站图片表情<input id="emotes" type="checkbox" checked></label>
+        <label>显示 SC<input id="showSC" type="checkbox" checked></label>
+        <label>过滤纯表情<input id="hidePure" type="checkbox"></label></div>
+      <div class="row exports"><button data-clip="ass" class="outline" data-glyph="download">仅导出 ASS</button>
+        <button data-clip="burn" class="primary" data-glyph="play">压制当前片段</button></div>
+      <button data-clip="batch" class="pink" data-glyph="list">批量压制已勾切片</button>
+      <div class="burnStatus">
+        <div class="row"><span id="burnMessage" class="ellipsis" role="status"></span><button data-clip="cancel" hidden>取消压制</button>
+        <button data-clip="output" data-glyph="folder">打开输出目录</button></div><progress id="burnProgress" max="1" value="0"></progress>
+      </div>
+    </div>
+  </div>
+</div></section>
+</main>
+<dialog><div id="modal"></div><button class="close" aria-label="关闭"></button></dialog>
+<div id="toast" hidden role="status"></div>
+</body></html>

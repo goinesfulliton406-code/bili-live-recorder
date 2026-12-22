@@ -134,6 +134,8 @@ object PocketSession {
             .put("gaps",old?.optJSONArray("gaps") ?: JSONArray())
             .put("room_id", m.roomId).put("uid", uid)
             .put("user_name", m.userName).put("room_title", m.roomTitle)
+            .put("duration_sec", doc.durationSec).put("danmaku_count", doc.danmakus.size)
+            .put("sc_count", doc.superChats.size)
             .put("live_start_time", m.liveStartTimeRaw).put("record_start_time", m.recordStartTimeRaw)
             .put("record_offset_sec", report.recordOffsetSec).put("segment_index", segment)
             .put("xml_file", xml.name).put("video_file", old?.optString("video_file")?.takeIf { it.isNotEmpty() } ?: video(xml)?.name.orEmpty())

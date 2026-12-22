@@ -13,6 +13,24 @@ import org.json.JSONArray
 private fun ByteArray.hex() = joinToString("") { (it.toInt() and 255).toString(16).padStart(2,'0') }
 private fun key(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).hex().take(24)
 
+internal class PairingFailure(message: String) : IOException(message)
+
+internal fun checkLocalInterface(local: InetAddress, peer: InetAddress) {
+    if (!local.isSiteLocalAddress && !(peer.isLoopbackAddress && local.isLoopbackAddress))
+        throw PairingFailure("检测到手机正在使用 VPN 或代理，请先关闭后重试")
+}
+
+internal fun checkPairingResponse(line: String) {
+    when (line) {
+        "HTTP/1.1 200 ", "HTTP/1.0 200 " -> return
+        "HTTP/1.1 403 ", "HTTP/1.0 403 " -> throw PairingFailure("配对码错误或已失效，请重新扫码")
+        else -> throw IOException("Unexpected handshake response")
+    }
+}
+
+internal fun connectionMessage(error: Exception): String =
+    (error as? PairingFailure)?.message ?: "连接失败，请确认同一 Wi-Fi 和电脑防火墙设置"
+
 class Computer private constructor(val ip: InetAddress, val port: Int, val code: String) {
     companion object {
         fun parse(link: String, testLoopback: Boolean = false): Computer {
@@ -28,13 +46,17 @@ class Computer private constructor(val ip: InetAddress, val port: Int, val code:
     }
 
     // Direct TCP also selects the correct local interface on multi-homed phones.
-    fun connect(output: File, video: File, cache: File, device: String, singleXml: String? = null, onClose: () -> Unit): PhoneLibraryServer {
+    fun connect(output: File, video: File, cache: File, device: String, singleXml: String? = null,
+                status: () -> LibraryStatus = { LibraryStatus(device) },
+                prompt: ((PhoneSync, PhoneSync.Request) -> Unit)? = null,
+                handoff: ((Int) -> Boolean)? = null, onClose: () -> Unit): PhoneLibraryServer {
         Socket(Proxy.NO_PROXY).use { socket ->
             socket.soTimeout = 6000
             socket.connect(InetSocketAddress(ip,port),5000)
             val local = socket.localAddress
-            require(local.isSiteLocalAddress || ip.isLoopbackAddress)
-            val server = PhoneLibraryServer(output,video,cache,local,ip,singleXml=singleXml,onClose=onClose).start()
+            checkLocalInterface(local, ip)
+            val server = PhoneLibraryServer(output,video,cache,local,ip,singleXml=singleXml,
+                status=status,prompt=prompt,handoff=handoff,onClose=onClose).start()
             try {
                 val body = JSONObject().put("code",code).put("ip",local.hostAddress)
                     .put("port",server.port).put("token",server.token).put("device",device.take(80)).toString().toByteArray()
@@ -45,7 +67,7 @@ class Computer private constructor(val ip: InetAddress, val port: Int, val code:
                     flush()
                 }
                 val line = socket.getInputStream().readNBytesCompat(13)
-                require(line.startsWith("HTTP/1.1 200 ") || line.startsWith("HTTP/1.0 200 ")) { "配对码错误或已失效" }
+                checkPairingResponse(line)
                 return server
             } catch (e: Exception) {
                 server.close()
@@ -63,7 +85,9 @@ class Computer private constructor(val ip: InetAddress, val port: Int, val code:
 
 internal class PhoneIndex(private val output: File, private val video: File, private val cache: File) {
     data class Item(val file: File, val group: String, val title: String, val kind: String,
-                    val session: (() -> ByteArray)? = null) {
+                    val meta: JSONObject? = null, val session: (() -> ByteArray)? = null) {
+        val ext = if (session == null) file.extension.lowercase() else "json"
+        val hasThumb = kind in setOf("video", "clip", "xml", "recap")
         val size = file.length()
         val modified = file.lastModified()
         val id = key("$group/$kind/"+file.name+"/$size/$modified")
@@ -72,6 +96,12 @@ internal class PhoneIndex(private val output: File, private val video: File, pri
         fun json() = JSONObject().put("id",id).put("group_key",group).put("group_title",title)
             .put("name",if (session==null) file.name else "session.json").put("kind",kind)
             .put("size",if (session==null) size else 0L).put("modified_ms",modified)
+            .put("streamer", meta?.optString("user_name").orEmpty().ifBlank { title.substringBefore('_') })
+            .put("room_title", meta?.optString("room_title").orEmpty())
+            .put("duration_sec", meta?.opt("duration_sec") ?: JSONObject.NULL)
+            .put("danmaku_count", meta?.opt("danmaku_count") ?: JSONObject.NULL)
+            .put("sc_count", meta?.opt("sc_count") ?: meta?.optJSONArray("super_chats")?.length() ?: JSONObject.NULL)
+            .put("has_thumb", hasThumb).put("ext", ext)
     }
 
     private fun children(dir: File) = dir.canonicalFile.listFiles().orEmpty()
@@ -83,7 +113,7 @@ internal class PhoneIndex(private val output: File, private val video: File, pri
     fun scan(singleXml: String? = null): List<Item> {
         val result = mutableListOf<Item>()
         val originals = media(output)
-        val videos = (media(video)+originals).filter { it.extension.lowercase() in setOf("mp4","flv") }
+        val videos = (media(video)+originals).distinct().filter { it.extension.lowercase() in setOf("mp4","flv") }
         val byStem = videos.groupBy(::identity)
         val byName = videos.sortedBy { it.extension.equals("mp4",true) }.associateBy { it.nameWithoutExtension }
         val mediaByStem = (originals+videos).distinct().groupBy { it.nameWithoutExtension }
@@ -111,7 +141,7 @@ internal class PhoneIndex(private val output: File, private val video: File, pri
             used.addAll(linked)
             val ass = if (clips!=null) clips.firstOrNull { it.extension.equals("ass",true) } else subtitles[title]
             if (ass!=null) used.add(ass)
-            result += Item(side ?: xml,group,title,"session") {
+            result += Item(side ?: xml,group,title,"session",meta) {
                 val obj = meta ?: PocketSession.forDownload(xml)
                 obj.put("xml_file",xml.name).put("video_file",linked.firstOrNull()?.name.orEmpty())
                 for (part in parts) resolve(part.optString("video_file"))?.let { part.put("video_file",it.name) }
@@ -124,7 +154,7 @@ internal class PhoneIndex(private val output: File, private val video: File, pri
                     f==ass -> "ass"
                     else -> "video"
                 }
-                result += Item(f,group,title,kind)
+                result += Item(f,group,title,kind,meta)
             }
         }
         for (xml in originals.filter { it.extension.equals("xml",true) }) {
@@ -134,8 +164,20 @@ internal class PhoneIndex(private val output: File, private val video: File, pri
             addXml(xml,"output",bundle)
         }
         if (singleXml != null) return result
+        val recaps = linkedSetOf<File>()
+        fun collect(dir: File, dedicated: Boolean = false) {
+            if (dir.absoluteFile != dir.canonicalFile) return
+            recaps += children(dir).filter { it.isFile && it.extension.equals("png", true) &&
+                (dedicated || it.name.contains("战报") || it.name.contains("recap", true)) }
+        }
+        for (root in listOf(output, cache)) {
+            collect(root)
+            collect(File(root, "recap"), true)
+            collect(File(root, "recaps"), true)
+        }
         for (root in listOf(File(cache,"pocket"),output,File(output,"clips"))) {
             for (dir in children(root).filter { it.isDirectory && it.name.startsWith("片段_") }) {
+                collect(dir)
                 val bundle = media(dir)
                 for (xml in bundle.filter { it.extension.equals("xml",true) })
                     addXml(xml,dir.path,bundle.filter { it.nameWithoutExtension==xml.nameWithoutExtension })
@@ -146,13 +188,25 @@ internal class PhoneIndex(private val output: File, private val video: File, pri
         for (f in videos + subtitles.values) if (f !in used) {
             result += Item(f,key("single/"+stem(f)),stem(f),if (f.extension.equals("ass",true)) "ass" else "video")
         }
+        val sessions = result.filter { it.kind == "session" }.associateBy { it.title }
+        for (f in recaps) {
+            val name = f.nameWithoutExtension.removeSuffix("_战报").removeSuffix("_recap").removePrefix("弹幕战报_")
+            val related = sessions[name]
+            val group = related?.group ?: key("recap/" + f.path)
+            if (result.none { it.group == group && it.file.name.equals(f.name, true) })
+                result += Item(f, group, related?.title ?: f.nameWithoutExtension, "recap", related?.meta)
+        }
         return result.groupBy { it.group }.values.sortedByDescending { rows -> rows.maxOf { it.modified } }.flatten()
     }
 }
 
 class PhoneLibraryServer(output: File, video: File, cache: File, local: InetAddress, private val peer: InetAddress,
                          private val idleMs: Long = 1800000, private val singleXml: String? = null,
+                         private val status: () -> LibraryStatus = { LibraryStatus("Android") },
+                         private val prompt: ((PhoneSync, PhoneSync.Request) -> Unit)? = null,
+                         private val handoff: ((Int) -> Boolean)? = null,
                          private val onClose: () -> Unit = {}) : Closeable {
+    private val thumbs = LanThumbnails(cache)
     private val index = PhoneIndex(output,video,cache)
     private val server = ServerSocket(0,6,local)
     private val clients = ConcurrentHashMap.newKeySet<Socket>()
@@ -160,10 +214,11 @@ class PhoneLibraryServer(output: File, video: File, cache: File, local: InetAddr
     private val transferLock = Any()
     val port = server.localPort
     val token = ByteArray(32).also(SecureRandom()::nextBytes).hex()
+    private val sync = PhoneSync(token)
     val stopped get() = closed.get()
     @Volatile private var last = now()
-    private var items = emptyMap<String,PhoneIndex.Item>()
-    private val hashes = mutableMapOf<String,String>()
+    @Volatile private var items = emptyMap<String,PhoneIndex.Item>()
+    private val hashes = ConcurrentHashMap<String,String>()
     private fun now() = System.nanoTime()/1000000L
 
     fun start(): PhoneLibraryServer {
@@ -208,7 +263,8 @@ class PhoneLibraryServer(output: File, video: File, cache: File, local: InetAddr
         while (true) {
             val h = line()
             if (h.isEmpty()) break
-            headers[h.substringBefore(':').lowercase()] = h.substringAfter(':').trim()
+            val name = h.substringBefore(':').lowercase()
+            if (headers.put(name, h.substringAfter(':').trim()) != null) return
         }
         val out = socket.getOutputStream()
         fun head(status: String, length: Long, extra: String = "") {
@@ -220,30 +276,75 @@ class PhoneLibraryServer(output: File, video: File, cache: File, local: InetAddr
             head(status,body.size.toLong(),"Content-Type: application/json\r\n")
             out.write(body)
         }
-        if (request.size!=3 || request[0]!="GET") return reply("400 Bad Request")
+        if (request.size!=3 || request[0] !in setOf("GET","POST")) return reply("400 Bad Request")
         if (headers["authorization"]!="Bearer $token") return reply("403 Forbidden")
         val path = request[1]
+        if (request[0] == "POST") {
+            if (path !in setOf("/sync/request","/control/handoff")) return reply("405 Method Not Allowed")
+            if (singleXml != null) return reply("403 Forbidden")
+            val n = headers["content-length"]?.toIntOrNull() ?: return reply("400 Bad Request")
+            if (n > 8192) return reply("413 Payload Too Large")
+            if (n < 2 || "transfer-encoding" in headers ||
+                headers["content-type"]?.substringBefore(';')?.trim()?.lowercase() != "application/json")
+                return reply("400 Bad Request")
+            try {
+                val bytes = ByteArray(n)
+                DataInputStream(input).readFully(bytes)
+                val tokener = org.json.JSONTokener(bytes.decodeToString(throwOnInvalidSequence = true))
+                val body = tokener.nextValue() as JSONObject
+                require(tokener.nextClean().code == 0)
+                last = now()
+                if (path == "/control/handoff") {
+                    val room = body.get("room_id") as Int
+                    require(room > 0)
+                    val stop = handoff ?: return reply("403 Forbidden")
+                    return reply("200 OK",JSONObject().put("ok",true).put("stopped",stop(room)))
+                }
+                val ask = prompt ?: return reply("403 Forbidden")
+                val pending = sync.begin(body) ?: return reply("409 Conflict")
+                ask(sync, pending)
+                return reply("202 Accepted",JSONObject().put("state","pending"))
+            } catch (_: Exception) { return reply("400 Bad Request") }
+        }
+        if (path.startsWith("/sync/bundle/") && singleXml == null) {
+            val (code, body) = sync.poll(path.substringAfter("/sync/bundle/"))
+            return reply(code,body)
+        }
         if (path=="/disconnect") {
             reply("200 OK")
             out.flush()
             return close()
         }
         if (path=="/ping") return reply("200 OK")
+        if (path=="/status") return reply("200 OK", status().json().put("full_library",singleXml == null))
+        if (path=="/library" || path=="/index") {
+            last = now()
+            // v2 receivers reject the entire manifest if any kind is unknown.
+            val snapshot = index.scan(singleXml).filter { path == "/index" || it.kind != "recap" }.associateBy { it.id }
+            items = snapshot
+            hashes.keys.retainAll(snapshot.keys)
+            return reply("200 OK",JSONObject().put("files",JSONArray(snapshot.values.map { it.json() })))
+        }
+        // Preview requests must not wait for a multi-GB file transfer.
+        if (path.startsWith("/thumb/")) {
+            val item = items[path.removePrefix("/thumb/")] ?: return reply("404 Not Found")
+            if (!item.unchanged()) return reply("409 Changed")
+            last = now()
+            val preview = thumbs.get(item) ?: return reply("204 No Content")
+            head("200 OK",preview.size.toLong(),"Content-Type: image/" +
+                (if (item.ext == "xml") "png" else "jpeg") + "\r\n")
+            return out.write(preview)
+        }
         synchronized(transferLock) {
             if (stopped) return
-            if (path=="/library") {
-                last = now()
-                items = index.scan(singleXml).associateBy { it.id }
-                hashes.keys.retainAll(items.keys)
-                return reply("200 OK",JSONObject().put("files",JSONArray(items.values.map { it.json() })))
-            }
+            // Only the file and digest streams are serialized.
             val match = Regex("/(file|hash)/([a-f0-9]{24})").matchEntire(path) ?: return reply("404 Not Found")
             val (op,id) = match.destructured
             val item = items[id] ?: return reply("404 Not Found")
             if (!item.unchanged()) return reply("409 Changed")
             last = now()
-            fun hashReply() = reply("200 OK",JSONObject().put("sha256",hashes.getValue(id)))
-            if (op=="hash" && id in hashes) return hashReply()
+            fun hashReply(sha: String) = reply("200 OK",JSONObject().put("sha256",sha))
+            if (op=="hash") hashes[id]?.let { return hashReply(it) }
             if (item.session!=null) {
                 if (op=="hash") return reply("409 Download First")
                 val bytes = item.session.invoke()
@@ -282,13 +383,18 @@ class PhoneLibraryServer(output: File, video: File, cache: File, local: InetAddr
                 }
                 if (remaining!=0L || !item.unchanged()) return
             }
-            if (start==0L && end==length-1) hashes[id] = digest.digest().hex()
-            if (op=="hash") hashReply()
+            if (start==0L && end==length-1) {
+                val sha = digest.digest().hex()
+                hashes[id] = sha
+                if (op=="hash") hashReply(sha)
+            }
         }
     }
 
     override fun close() {
         if (!closed.compareAndSet(false,true)) return
+        sync.close()
+        thumbs.close()
         runCatching { server.close() }
         clients.forEach { runCatching { it.close() } }
         onClose()

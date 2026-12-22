@@ -33,6 +33,82 @@ import org.robolectric.shadows.ShadowDialog
 class Api31StartupTest {
     private val app get() = RuntimeEnvironment.getApplication() as BiliDanmakuApp
 
+    @Test fun cookieRequiresExplicitConsent() {
+        val sync = com.mumaomeme.bilidanmaku.core.PhoneSync("fixture")
+        val pair = java.security.KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
+        val req = sync.begin(org.json.JSONObject().put("request_id","dialog").put("computer_name","QA")
+            .put("client_pub_spki",java.util.Base64.getEncoder().encodeToString(pair.public.encoded))
+            .put("want_rooms",false).put("want_cookie",true))!!
+        app.configStore.saveCookies(mapOf("SESSDATA" to "fixture"))
+        app.syncConsent.ask(sync,req)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(sync.pending(req))
+        val controller = Robolectric.buildActivity(ConnectActivity::class.java).setup()
+        try {
+            shadowOf(Looper.getMainLooper()).idle()
+            val dialog = requireNotNull(ShadowDialog.getLatestDialog())
+            fun boxes(v: View): List<android.widget.CompoundButton> = when (v) {
+                is android.widget.CompoundButton -> listOf(v)
+                is android.view.ViewGroup -> (0 until v.childCount).flatMap { boxes(v.getChildAt(it)) }
+                else -> emptyList()
+            }
+            val cookie = boxes(dialog.window!!.decorView).first { it.text.contains("Cookie") }
+            assertTrue(cookie.isEnabled)
+            assertFalse(cookie.isChecked)
+            assertTrue(sync.pending(req))
+            dialog.findViewById<View>(android.R.id.button1).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("403 Forbidden",sync.poll(req.id).first)
+        } finally {
+            app.configStore.saveCookies(emptyMap())
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test fun lanThumbnails() {
+        val root = java.nio.file.Files.createTempDirectory("lan").toFile()
+        val out = File(root,"output").apply { mkdirs() }
+        val video = File(root,"video").apply { mkdirs() }
+        File(out,"主播_1.xml").writeText("""<i><d p="0,1">a</d><d p="1510,1">b</d></i>""")
+        File(video,"bad.flv").writeText("not a video")
+        val card = android.graphics.Bitmap.createBitmap(640, 1280, android.graphics.Bitmap.Config.ARGB_8888)
+        File(out,"战报.png").outputStream().use { card.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it) }
+        card.recycle()
+        val loop = java.net.InetAddress.getByName("127.0.0.1")
+        try {
+            com.mumaomeme.bilidanmaku.core.PhoneLibraryServer(out,video,root,loop,loop).start().use { server ->
+                fun get(path: String, code: Int = 200): ByteArray {
+                    val http = java.net.URL("http://127.0.0.1:" + server.port + path)
+                        .openConnection(java.net.Proxy.NO_PROXY) as java.net.HttpURLConnection
+                    http.readTimeout = 4000
+                    http.setRequestProperty("Authorization","Bearer " + server.token)
+                    try {
+                        assertEquals(path, code, http.responseCode)
+                        return http.inputStream.use { it.readBytes() }
+                    } finally { http.disconnect() }
+                }
+                val items = org.json.JSONObject(String(get("/index"))).getJSONArray("files")
+                val byKind = (0 until items.length()).associate {
+                    val row = items.getJSONObject(it)
+                    row.getString("kind") to ("/thumb/" + row.getString("id"))
+                }
+                for (kind in listOf("xml", "recap")) {
+                    val path = byKind.getValue(kind)
+                    val bytes = get(path)
+                    assertTrue(bytes.size > 100)
+                    if (kind == "xml") assertArrayEquals(byteArrayOf(-119,80,78,71,13,10,26,10),bytes.copyOf(8))
+                    val image = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    assertEquals(320,image.width)
+                    assertEquals(180,image.height)
+                    image.recycle()
+                    assertArrayEquals(bytes, get(path))
+                }
+                assertTrue(get(byKind.getValue("video"), 204).isEmpty())
+                assertEquals(2, File(root,"lan_thumbs").listFiles()!!.size)
+            }
+        } finally { root.deleteRecursively() }
+    }
+
     private fun launchAndInflate() {
         ShadowBuild.setManufacturer("HUAWEI")
         ShadowBuild.setBrand("HUAWEI")
@@ -113,7 +189,7 @@ class Api31StartupTest {
             }
             click(R.id.rowKeepAliveCheck)
             dialog(R.id.btnNotifPerm).dismiss()
-            assertEquals("口袋切片机 v2.0.1", screen.findViewById<TextView>(R.id.tvSettingsVersion).text.toString())
+            assertEquals("口袋切片机 v" + BuildConfig.VERSION_NAME, screen.findViewById<TextView>(R.id.tvSettingsVersion).text.toString())
             repeat(5) { click(R.id.tvSettingsVersion) }
             dialog(R.id.tvDiagLogs).dismiss()
             nav.selectedItemId = R.id.nav_overview

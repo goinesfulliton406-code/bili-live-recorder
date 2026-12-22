@@ -10,6 +10,9 @@ import androidx.core.app.ServiceCompat
 import com.mumaomeme.bilidanmaku.BiliDanmakuApp
 import com.mumaomeme.bilidanmaku.R
 import com.mumaomeme.bilidanmaku.core.Computer
+import com.mumaomeme.bilidanmaku.core.connectionMessage
+import com.mumaomeme.bilidanmaku.core.LibraryStatus
+import com.mumaomeme.bilidanmaku.core.RecorderEngine
 import com.mumaomeme.bilidanmaku.core.PhoneLibraryServer
 import com.mumaomeme.bilidanmaku.ui.ConnectActivity
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +30,8 @@ class LanConnectService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private var server: PhoneLibraryServer? = null
     private var running = false
+    private var attempt = 0
+    private val renewal = Handler(Looper.getMainLooper())
     private var cpu: PowerManager.WakeLock? = null
     private var wifi: WifiManager.WifiLock? = null
 
@@ -40,7 +45,7 @@ class LanConnectService : Service() {
         return NotificationCompat.Builder(this,BiliDanmakuApp.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_danmaku).setContentIntent(open)
             .setContentTitle(if (connected) "口袋切片机 · 已连接电脑" else "口袋切片机 · 正在连接")
-            .setContentText("局域网只读共享 · 空闲 30 分钟后断开")
+            .setContentText("局域网共享 · 空闲 30 分钟后断开")
             .setOngoing(true).setOnlyAlertOnce(true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .addAction(R.drawable.ic_clear,"断开连接",stop).build()
@@ -57,7 +62,7 @@ class LanConnectService : Service() {
             fun renew() {
                 if (!running) return
                 cpu?.acquire(35*60_000L)
-                main.postDelayed({ runCatching { renew() } },25*60_000L)
+                renewal.postDelayed({ runCatching { renew() } },25*60_000L)
             }
             renew()
         }
@@ -66,6 +71,28 @@ class LanConnectService : Service() {
                 ?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF,"Pocket:Library")
             wifi?.acquire()
         }
+    }
+
+    private fun libraryStatus(device: String): LibraryStatus {
+        val app = application as BiliDanmakuApp
+        val store = app.configStore
+        val disk = StatFs(store.outputDir.path)
+        val config = store.loadConfig()
+        val snapshot = app.engine.snapshot.value
+        val rooms = linkedMapOf<Int, LibraryStatus.Room>()
+        if (snapshot.running) {
+            for (room in (snapshot.activeConfig ?: config).rooms.filter { it.enabled }) {
+                rooms[room.roomId] = LibraryStatus.Room(room.roomId, room.alias, "", false)
+            }
+        }
+        for (session in snapshot.activeSessions) {
+            val alias = rooms[session.roomId]?.alias.orEmpty().ifBlank { session.userName }
+            rooms[session.roomId] = LibraryStatus.Room(session.roomId, alias, session.roomTitle, true)
+        }
+        val cookies = store.loadCookies()
+        val account = app.verifiedAccount?.takeIf { it.first == RecorderEngine.cookiesFingerprint(cookies) }
+        return LibraryStatus(device, disk.totalBytes, disk.availableBytes, rooms.values.toList(),
+            config.rooms.size, !cookies["SESSDATA"].isNullOrBlank(), account?.second.orEmpty())
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -78,6 +105,7 @@ class LanConnectService : Service() {
         if (pc==null) { stopSelf(); return START_NOT_STICKY }
         val singleXml = intent.getStringExtra(SINGLE_XML)
         running = true
+        val current = ++attempt
         status.value = "正在连接电脑…"
         try {
             (application as BiliDanmakuApp).ensureNotificationChannel()
@@ -91,11 +119,14 @@ class LanConnectService : Service() {
         thread(name="connect-computer",isDaemon=true) {
             try {
                 val device = listOf(Build.MANUFACTURER,Build.MODEL).distinct().joinToString(" ")
-                val connected = pc.connect(cfg.outputDir,cfg.videoDir,cacheDir,device,singleXml) {
-                    main.post { if (running && server!=null) finishSharing("连接已断开") }
+                val app = application as BiliDanmakuApp
+                val connected = pc.connect(cfg.outputDir,cfg.videoDir,cacheDir,device,singleXml,
+                    status = { libraryStatus(device) }, prompt = app.syncConsent::ask,
+                    handoff = { id -> kotlinx.coroutines.runBlocking { app.engine.handoff(id) } }) {
+                    main.post { if (running && current == attempt && server!=null) finishSharing("连接已断开") }
                 }
                 main.post {
-                    if (!running) connected.close()
+                    if (!running || current != attempt) connected.close()
                     else if (connected.stopped) finishSharing("连接已断开")
                     else {
                         server = connected
@@ -104,8 +135,7 @@ class LanConnectService : Service() {
                     }
                 }
             } catch (e: Exception) {
-                main.post { if (running) finishSharing(if (e is IllegalArgumentException) "配对码错误或已失效，请重新扫码"
-                    else "连接失败，请确认同一 Wi-Fi 和电脑防火墙设置") }
+                main.post { if (running && current == attempt) finishSharing(connectionMessage(e)) }
             }
         }
         return START_NOT_STICKY
@@ -114,18 +144,27 @@ class LanConnectService : Service() {
     private fun finishSharing(message: String) {
         running = false
         status.value = message
-        server?.close()
+        releaseSharing()
         stopSelf()
     }
 
     override fun onDestroy() {
         if (running) status.value = "连接已断开"
         running = false
-        main.removeCallbacksAndMessages(null)
-        server?.close()
-        runCatching { if (cpu?.isHeld==true) cpu?.release() }
-        runCatching { if (wifi?.isHeld==true) wifi?.release() }
+        releaseSharing()
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
+    }
+
+    private fun releaseSharing() {
+        // Keep the queued connect result so it can close an unclaimed listener.
+        renewal.removeCallbacksAndMessages(null)
+        server?.close()
+        (application as BiliDanmakuApp).syncConsent.clear()
+        runCatching { if (cpu?.isHeld==true) cpu?.release() }
+        runCatching { if (wifi?.isHeld==true) wifi?.release() }
+        server = null
+        cpu = null
+        wifi = null
     }
 }

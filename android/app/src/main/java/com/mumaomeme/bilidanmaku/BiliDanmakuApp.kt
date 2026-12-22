@@ -35,6 +35,8 @@ import okhttp3.OkHttpClient
 import java.io.File
 
 class BiliDanmakuApp : Application() {
+    val syncConsent by lazy { com.mumaomeme.bilidanmaku.ui.SyncConsent(this) }
+    @Volatile internal var verifiedAccount: Pair<String, String>? = null
     lateinit var configStore: ConfigStore
         private set
     lateinit var logger: RecorderLogger
@@ -69,6 +71,7 @@ class BiliDanmakuApp : Application() {
     override fun onCreate() {
         super.onCreate()
         UiPreferences(this).applyTheme()
+        registerActivityLifecycleCallbacks(syncConsent)
         configStore = ConfigStore(filesDir)
         logger = RecorderLogger(configStore.logsDir)
         engine = RecorderEngine(

@@ -8,6 +8,12 @@
     }
   ],
   "output_dir": "output",
+  "record_danmaku": true,
+  "record_video": false,
+  "video_quality_qn": 10000,
+  "video_format": "flv",
+  "video_split_mb": 2048,
+  "video_min_free_mb": 1024,
   "poll_interval_sec": 20,
   "live_check_interval_sec": 30,
   "offline_grace_checks": 2,

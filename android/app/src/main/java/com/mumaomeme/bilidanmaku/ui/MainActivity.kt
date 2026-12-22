@@ -158,6 +158,11 @@ class MainActivity : AppCompatActivity() {
     private var cookieAuthState = CookieAuthState.ANONYMOUS
     private var verifiedCookiesFingerprint = ""
     private var verifiedUname = ""
+        set(value) {
+            field = value
+            (application as com.mumaomeme.bilidanmaku.BiliDanmakuApp).verifiedAccount =
+                if (value.isBlank()) null else verifiedCookiesFingerprint to value
+        }
     private var verifiedMid = 0L
     private var authStatusMsg = ""
 

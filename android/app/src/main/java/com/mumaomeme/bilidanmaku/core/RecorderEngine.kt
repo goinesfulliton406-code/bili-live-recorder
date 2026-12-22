@@ -57,6 +57,27 @@ class RecorderEngine(
 
     @Volatile private var runJob: Job? = null
     private val workers = CopyOnWriteArrayList<RoomWorker>()
+    private val roomJobs = mutableMapOf<Int,Job>()
+    private val handedOff = ConcurrentHashMap.newKeySet<Int>()
+
+    suspend fun handoff(roomId: Int): Boolean = lifecycleMutex.withLock {
+        val cfg = runningConfig ?: return@withLock false
+        val id = workers.firstOrNull { it.realRoomId == roomId }?.roomCfg?.roomId ?: roomId
+        if (!isRunning() || !cfg.rooms.any { it.roomId == id && it.enabled } || id in handedOff)
+            return@withLock false
+        fun disable(c: AppConfig) = c.copy(rooms = c.rooms.map { if (it.roomId == id) it.copy(enabled=false) else it })
+        configStore.saveConfig(disable(configStore.loadConfig()))
+        runningConfig = disable(cfg)
+        val job = synchronized(roomJobs) {
+            handedOff.add(id)
+            roomJobs[id]
+        }
+        job?.cancel()
+        job?.join()
+        if (isRunning()) refreshSnapshot()
+        true
+    }
+
     private val pollerWakeup = Channel<Unit>(Channel.CONFLATED)
     private val networkRecoveryPending = AtomicBoolean()
 
@@ -139,6 +160,7 @@ class RecorderEngine(
 
         val cookies = configStore.loadCookies()
         val fp = cookiesFingerprint(cookies)
+        synchronized(roomJobs) { roomJobs.clear(); handedOff.clear() }
         runningConfig = cfg
         runningCookiesFingerprint = fp
         pollNetworkOffline = !hasInternetNetwork()
@@ -295,7 +317,7 @@ class RecorderEngine(
                 }
                 if (networkRecoveryPending.getAndSet(false)) pollTracker.onNetworkAvailableSignal()
                 if (!pollTracker.canAttempt(now)) return
-                val candidates = workerList.filter { !it.isRecording && (it.uid ?: 0L) > 0L }
+                val candidates = workerList.filter { it.roomCfg.roomId !in handedOff && !it.isRecording && (it.uid ?: 0L) > 0L }
                     .mapNotNull { worker -> worker.uid?.let { worker to it } }
                 if (candidates.isEmpty()) {
                     pollTracker.resetIdle(now)
@@ -326,7 +348,12 @@ class RecorderEngine(
             pollBatch()
             refreshSnapshot(startedAt)
             coroutineScope {
-                val workerJobs = workerList.map { w -> launch { w.run(identityResolved = true) } }
+                val workerJobs = workerList.mapNotNull { w ->
+                    synchronized(roomJobs) {
+                        val id = w.roomCfg.roomId
+                        if (id in handedOff) null else launch { w.run(identityResolved = true) }.also { roomJobs[id] = it }
+                    }
+                }
                 val pollerJob = launch {
                     while (isActive) {
                         val waitMs = pollTracker.nextWaitMs(pollClock()).coerceAtLeast(1L)

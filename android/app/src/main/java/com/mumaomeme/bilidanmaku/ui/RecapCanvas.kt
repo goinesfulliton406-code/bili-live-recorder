@@ -241,7 +241,7 @@ internal class RecapCanvas(private val doc: DanmakuDocument, private val report:
         p.shader = LinearGradient(210f,0f,870f,0f,intArrayOf(paper,0xffc4ccdc.toInt(),paper),null,Shader.TileMode.CLAMP)
         rect(210,y+7,660,2,white,1)
         p.shader = null
-        text(540,y+50,"口袋切片机 v2.0.1 · 弹幕高能战报",26,gray,center=true)
+        text(540,y+50,"口袋切片机 v3.0.0 · 弹幕高能战报",26,gray,center=true)
         return y+108
     }
 }

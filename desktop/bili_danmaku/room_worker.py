@@ -55,6 +55,7 @@ class RoomWorker:
         self.uid: int | None = room_cfg.uid
         self.user_name: str = room_cfg.alias
         self.is_recording: bool = False
+        self.authenticated = False
         self.reconnect_count: int = 0
         self.last_finalized_path: Path | None = None
 
@@ -388,6 +389,7 @@ class RoomWorker:
                         code = obj.get("code") if isinstance(obj, dict) else -1
                         if code == 0:
                             state["authenticated"] = True
+                            self.authenticated = True
                             return True
                         LOGGER.warning("WS auth rejected for room %s: %s", writer.meta.room_id, obj)
                         return False
@@ -511,6 +513,7 @@ class RoomWorker:
         except Exception as exc:  # noqa: BLE001
             LOGGER.warning("WS error for room %s (%s): %s", writer.meta.room_id, ws_url, exc)
         finally:
+            self.authenticated = False
             all_tasks = ([recv_task] if recv_task is not None else []) + bg_tasks
             for task in all_tasks:
                 task.cancel()

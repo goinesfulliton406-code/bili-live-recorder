@@ -968,7 +968,7 @@ def probe_video_duration(video_path: Path, ffmpeg_path: str | None = None) -> fl
                 ],
                 capture_output=True,
                 text=True,
-                timeout=15,
+                timeout=15, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
             if proc.returncode == 0 and proc.stdout.strip():
                 val = float(proc.stdout.strip())
@@ -983,7 +983,7 @@ def probe_video_duration(video_path: Path, ffmpeg_path: str | None = None) -> fl
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=15,
+            timeout=15, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         m = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", proc.stderr or "")
         if m:
@@ -1037,7 +1037,8 @@ def burn_danmaku_video(
     else:
         expected_dur = total_duration
 
-    with tempfile.TemporaryDirectory(prefix="bili_burn_", dir=_ascii_temp()) as tmp_dir_str:
+    # FFmpeg runs in this directory and sees only the relative ASCII filter path.
+    with tempfile.TemporaryDirectory(prefix="bili_burn_") as tmp_dir_str:
         tmp_dir = Path(tmp_dir_str)
         ass_tmp = tmp_dir / "danmaku.ass"
 
@@ -1151,17 +1152,13 @@ def burn_danmaku_video(
                     except OSError:
                         pass
                 raise
+            finally:
+                if proc.stdout is not None:
+                    proc.stdout.close()
 
         if progress_cb:
             progress_cb(1.0, f"压制完成：{output_path.name}")
         return result
-
-
-def _ascii_temp():
-    for base in (tempfile.gettempdir(), os.path.join(os.getenv("SystemRoot", "C:/Windows"), "Temp"), "/tmp"):
-        if base.isascii() and os.path.isdir(base) and os.access(base, os.W_OK):
-            return base
-    raise OSError("请将 TEMP 指向可写的纯英文路径")
 
 
 @dataclass(frozen=True)

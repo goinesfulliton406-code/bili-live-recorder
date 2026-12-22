@@ -60,6 +60,9 @@ class SessionMetadata:
     last_event_time: str
     chapters: list[dict] = field(default_factory=list)
     counts: dict[str, int] = field(default_factory=lambda: {"d": 0, "sc": 0, "gift": 0})
+    segments: list[dict] = field(default_factory=list)
+    gaps: list[dict] = field(default_factory=list)
+    bookmarks: list[dict] = field(default_factory=list)
 
 
 def make_session_key(room_id: int, live_start_utc: datetime) -> str:
@@ -143,8 +146,9 @@ def _assemble_xml_file(
     _atomic_write_json(final_path.with_suffix(".session.json"), dict(
         schema_version=2, room_id=meta.room_id, uid=meta.uid, user_name=meta.user_name,
         room_title=meta.room_title, live_start_time=meta.live_start_time, record_start_time=meta.record_start_time,
-        record_offset_sec=report.record_offset_sec, segment_index=0, segments=[], gaps=[], video_file="",
-        analysis_preset="standard", xml_file=final_path.name, chapters=meta.chapters, bookmarks=[],
+        record_offset_sec=report.record_offset_sec, segment_index=0, segments=meta.segments, gaps=meta.gaps,
+        video_file=meta.segments[0]["video_file"] if meta.segments else "",
+        analysis_preset="standard", xml_file=final_path.name, chapters=meta.chapters, bookmarks=meta.bookmarks,
         highlights=[{k:v for k,v in asdict(c).items() if k not in ("source","manual")} for c in report_clips(report)],
         super_chats=[dict(time_sec=sc.time_sec-report.record_offset_sec,price=sc.price_value,user=sc.user,
                           uid=sc.uid,message=sc.message) for sc in doc.super_chats]))
@@ -211,7 +215,8 @@ class XmlSessionWriter:
                     live_start_time=str(raw.get("live_start_time") or format_utc_iso(live_start_utc)),
                     record_start_time=str(raw.get("record_start_time") or now_iso),
                     last_event_time=now_iso,
-                    chapters=list(raw.get("chapters") or []),
+                    segments=list(raw.get("segments") or []), gaps=list(raw.get("gaps") or []),
+                    bookmarks=list(raw.get("bookmarks") or []), chapters=list(raw.get("chapters") or []),
                     counts=dict(raw.get("counts") or {"d": 0, "sc": 0, "gift": 0}),
                 )
                 LOGGER.info(
@@ -348,6 +353,9 @@ def recover_orphaned_sessions(
         try:
             raw = json.loads(meta_file.read_text(encoding="utf-8"))
             session_key = str(raw.get("session_key") or meta_file.name.replace(".meta.json", ""))
+            if (meta_file.is_symlink() or session_key + ".meta.json" != meta_file.name
+                    or (staging / f"{session_key}.events.part").is_symlink()):
+                continue
             if session_key in skip_keys:
                 continue
 
@@ -363,7 +371,8 @@ def recover_orphaned_sessions(
                 live_start_time=str(raw.get("live_start_time") or format_utc_iso(datetime.now(timezone.utc))),
                 record_start_time=str(raw.get("record_start_time") or format_utc_iso(datetime.now(timezone.utc))),
                 last_event_time=str(raw.get("last_event_time") or format_utc_iso(datetime.now(timezone.utc))),
-                chapters=list(raw.get("chapters") or []),
+                segments=list(raw.get("segments") or []), gaps=list(raw.get("gaps") or []),
+                bookmarks=list(raw.get("bookmarks") or []), chapters=list(raw.get("chapters") or []),
                 counts=dict(raw.get("counts") or {"d": 0, "sc": 0, "gift": 0}),
             )
             end_dt = datetime.fromisoformat(meta.last_event_time.replace("Z", "+00:00"))

@@ -241,6 +241,6 @@ def render(doc, report, clips, path, offset, chapters=()):
     for x in range(210,871):
         alpha = round(255*(1-abs(x-540)/330))
         glass.line((x,y+7,x,y+8), fill=(196,204,220,alpha))
-    text(540,y+50,"口袋切片机 · v2.0.1 · 弹幕高能战报",26,GRAY,False,"m")
+    text(540,y+50,"口袋切片机 · v3.0.0 · 弹幕高能战报",26,GRAY,False,"m")
     Path(path).parent.mkdir(exist_ok=True, parents=True)
     im.save(path,format="PNG")

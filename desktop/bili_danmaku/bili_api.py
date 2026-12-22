@@ -54,6 +54,7 @@ class RoomStatus:
     parent_area: str
     live_status: int  # 0=offline, 1=live, 2=carousel/replay
     live_start_time: datetime | None
+    cover_url: str = ""
 
 
 @dataclass(slots=True)
@@ -165,6 +166,31 @@ def parse_danmu_info_data(
     return DanmuInfo(token=token, hosts=hosts)
 
 
+def parse_play_info(data):
+    streams = ((data.get("playurl_info") or {}).get("playurl") or {}).get("stream") or []
+    candidates = {}
+    for stream in streams:
+        if stream.get("protocol_name") != "http_stream":
+            continue
+        for fmt in stream.get("format") or []:
+            if fmt.get("format_name") != "flv":
+                continue
+            for codec in fmt.get("codec") or []:
+                name, base = codec.get("codec_name"), codec.get("base_url") or ""
+                if name not in ("avc", "hevc") or not base.startswith("/"):
+                    continue
+                qn = int(codec.get("current_qn") or 0)
+                for entry in codec.get("url_info") or []:
+                    url = (entry.get("host") or "") + base + (entry.get("extra") or "")
+                    parts = urllib.parse.urlsplit(url)
+                    if parts.scheme not in ("http", "https") or not parts.hostname or parts.username is not None:
+                        continue
+                    result = candidates.setdefault((name, qn), dict(codec_name=name, current_qn=qn,
+                        accept_qn=codec.get("accept_qn") or [], urls=[]))
+                    if url not in result["urls"]:
+                        result["urls"].append(url)
+    return next((v for (name, _), v in candidates.items() if name == "avc"), next(iter(candidates.values()), None))
+
 class BiliApiClient:
     """Async Bilibili live HTTP client managing buvid3, WBI keys, and optional user cookies."""
 
@@ -177,6 +203,14 @@ class BiliApiClient:
         self._auth_uid: int = self._extract_cookie_uid()
         self._session: aiohttp.ClientSession | None = None
         self._auth_lock = asyncio.Lock()
+
+    def replace_cookies(self, cookies):
+        # Reconnects and quality retries should use the latest account, including logout.
+        self._user_cookies = dict(cookies)
+        self._auth_uid = self._extract_cookie_uid()
+        self._buvid3 = cookies.get("buvid3", "")
+        self._buvid4 = cookies.get("buvid4", "")
+        self._mixin_key = ""
 
     def _extract_cookie_uid(self) -> int:
         dede = self._user_cookies.get("DedeUserID", "")
@@ -316,6 +350,64 @@ class BiliApiClient:
 
             return self._mixin_key
 
+    # Verified account details are the only identity fields exposed to the UI.
+    async def get_nav_user(self):
+        resp = await self._request_json("GET", "https://api.bilibili.com/x/web-interface/nav")
+        user = resp.get("data") or {}
+        if resp.get("code") != 0 or not user.get("isLogin"):
+            return dict(logged_in=False, uname="", uid=0, vip_type=0)
+        return dict(logged_in=True, uname=str(user.get("uname") or ""), uid=int(user.get("mid") or 0),
+                    vip_type=int(user.get("vipType") or (user.get("vip") or {}).get("type") or 0))
+
+    async def fetch_following_live_rooms(self, max_pages=4):
+        if not self.has_user_login_cookie or not (await self.get_nav_user())["logged_in"]:
+            raise ValueError("请先登录 B 站或从手机同步有效的 Cookie")
+        endpoint = "https://api.live.bilibili.com/xlive/web-ucenter/user/following"
+        rooms = {}
+        for page in range(1, max_pages + 1):
+            obj = await self._request_json("GET", f"{endpoint}?page={page}&page_size=30")
+            if obj.get("code") != 0:
+                raise ValueError("关注列表获取失败，请检查登录状态后重试")
+            data = obj.get("data") or {}
+            rows = data.get("list") or data.get("rooms") or []
+            before = len(rooms)
+            for row in rows:
+                try:
+                    rid = int(row.get("roomid") or row.get("room_id") or 0)
+                    if rid > 0:
+                        rooms[rid] = dict(room_id=rid, uid=int(row.get("uid") or row.get("mid") or 0),
+                            uname=str(row.get("uname") or ""), title=str(row.get("title") or ""),
+                            live_status=int(row.get("live_status") or row.get("is_live") or 0),
+                            face=str(row.get("face") or ""), area_name=str(row.get("area_name") or ""))
+                except (ValueError, TypeError, AttributeError):
+                    continue
+            if len(rooms) == before or data.get("has_more") == 0 or data.get("total_page", max_pages) == page:
+                break
+        return sorted(rooms.values(), key=lambda r: r["live_status"] != 1)
+
+    async def get_room_play_info(self, room_id, qn=10000):
+        endpoint = "https://api.live.bilibili.com/xlive/web-room/v2/index/getRoomPlayInfo"
+        for quality in dict.fromkeys((qn, 400, 250, 150, 80)):
+            if quality > qn:
+                continue
+            params = dict(room_id=room_id, protocol="0,1", format="0,1,2", codec="0,1", qn=quality,
+                          platform="web", ptype=8, dolby=5, panorama=1)
+            try:
+                query = sign_wbi(params, await self.ensure_wbi())
+            except (BiliApiError, aiohttp.ClientError, TimeoutError):
+                query = urllib.parse.urlencode(params)
+            resp = await self._request_json("GET", endpoint + "?" + query)
+            if resp.get("code") in (-352, -412, -101):
+                break
+            if resp.get("code") == 0:
+                data = resp.get("data") or {}
+                selected = parse_play_info(data)
+                if selected:
+                    return selected
+                if data.get("live_status") == 0:
+                    break
+        raise ValueError("暂无可用的 FLV 直播流，请检查开播状态与登录权限")
+
     async def room_init(self, room_id: int) -> dict[str, Any]:
         """Resolve short/long room_id and basic room state."""
         payload = await self._request_json(
@@ -369,6 +461,7 @@ class BiliApiClient:
             parent_area=str(data.get("parent_area_name") or ""),
             live_status=int(data.get("live_status") or 0),
             live_start_time=parse_live_time(data.get("live_time")),
+            cover_url=str(data.get("user_cover") or data.get("keyframe") or data.get("cover") or ""),
         )
 
     async def get_status_by_uids(self, uids: list[int]) -> dict[int, RoomStatus]:

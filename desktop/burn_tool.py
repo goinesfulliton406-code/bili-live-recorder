@@ -84,7 +84,7 @@ class DanmakuBurnApp:
         self.tk = tk
         self.ttk = ttk
         self.root = root
-        self.root.title("口袋切片机 · v2.0.1")
+        self.root.title("口袋切片机 · v3.0.0")
         self.scale = min(root.winfo_fpixels("1i") / 96, root.winfo_screenwidth()/1080, root.winfo_screenheight()/988)
         width, height = int(1030*self.scale), int(908*self.scale)
         left = max(0, (root.winfo_screenwidth()-width)//2)
@@ -177,7 +177,7 @@ class DanmakuBurnApp:
             x = px(11+i*5)
             logo.create_line(x,px(21-h),x,px(21+h),fill="white",width=px(3),capstyle="round")
         label(header,"口袋切片机",ink,24,True,page).pack(side="left")
-        label(header," · v2.0.1",muted,14,False,page).pack(side="left")
+        label(header," · v3.0.0",muted,14,False,page).pack(side="left")
         button(header,"打开场次 / XML",self._browse_xml,"dark","right")
         button(header,"连接手机",self.relay_dialog,"soft","right")
         button(header,"搜弹幕",self.search_dialog,side="right")
@@ -928,8 +928,10 @@ def _run_cli(args: argparse.Namespace) -> int:
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="口袋切片机 · v2.0.1 · B站弹幕高能分析、XML 转 ASS 与一键压制工具")
-    parser.add_argument("--gui", action="store_true", help="启动极简图形界面")
+    parser = argparse.ArgumentParser(description="口袋切片机 · v3.0.0 · B站弹幕高能分析、XML 转 ASS 与一键压制工具")
+    parser.add_argument("--gui", action="store_true", help="启动桌面工作台")
+    parser.add_argument("--tk", action="store_true", help="打开经典切片压制窗口")
+    parser.add_argument("--hub-picker", choices=("dir", "file"), help=argparse.SUPPRESS)
     parser.add_argument("--input", help="拖放或预加载的 XML / 视频文件路径")
     parser.add_argument("--session", help="Android 场次 JSON")
     parser.add_argument("--preset",choices=("standard","singing"),help="普通场或歌回")
@@ -970,14 +972,27 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_arg_parser()
     args = parser.parse_args(argv)
 
-    if args.search is not None and not (args.xml or args.session or args.gui):
+    if args.hub_picker:
+        _configure_portable_tcltk()
+        from bili_danmaku.hub import picker
+        picker(args.hub_picker, args.input)
+        return 0
+
+    if args.search is not None and not (args.xml or args.session or args.gui or args.tk):
         files = sorted(Path.cwd().glob("*.xml"))
         if not files:
             parser.error("当前目录没有 XML，请用 --xml 或 --session 指定场次")
         args.xml,args.all_xml = str(files[0]),True
-    if args.gui or not (args.xml or args.session):
+    if args.tk or args.gui or not (args.xml or args.session):
+        initial = args.input or args.session or args.xml or args.video
+        if not args.tk:
+            try:
+                from bili_danmaku.hub import run
+                return run(initial)
+            except (ImportError, OSError):
+                pass
         try:
-            root, _app = build_gui(initial_input=args.input or args.session or args.xml)
+            root, _app = build_gui(initial_input=initial)
         except ImportError as exc:
             print(f"当前 Python 环境缺少 tkinter，无法打开图形界面: {exc}", file=sys.stderr)
             print("可使用命令行模式：python burn_tool.py --xml <弹幕.xml> [--video <录播.mp4> | --ass-only | --highlights]", file=sys.stderr)

@@ -10,6 +10,10 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $PyExe = Join-Path $Root ".venv\Scripts\python.exe"
 $PywExe = Join-Path $Root ".venv\Scripts\pythonw.exe"
+if (Test-Path -LiteralPath (Join-Path $Root "runtime\python\python.exe")) {
+    $PyExe = Join-Path $Root "runtime\python\python.exe"
+    $PywExe = Join-Path $Root "runtime\python\pythonw.exe"
+}
 $ScriptPath = Join-Path $Root "recorder.py"
 $LogDir = Join-Path $Root "logs"
 $PidFile = Join-Path $LogDir "recorder.pid"
@@ -65,7 +69,7 @@ switch ($Action) {
             if ($null -ne $started) { break }
         }
         if ($null -ne $started) {
-            Write-Host "已启动 口袋切片机 · v2.0.1 (PID: $($started.Id))"
+            Write-Host "已启动 口袋切片机 · v3.0.0 (PID: $($started.Id))"
             Write-Host "日志文件: $LogFile"
             exit 0
         }
@@ -142,7 +146,7 @@ switch ($Action) {
         $sc.TargetPath = $runner
         $sc.Arguments = "`"$ScriptPath`""
         $sc.WorkingDirectory = $Root
-        $sc.Description = "口袋切片机 · v2.0.1"
+        $sc.Description = "口袋切片机 · v3.0.0"
         $sc.Save()
         Write-Host "已添加开机自启快捷方式: $StartupLink"
         exit 0

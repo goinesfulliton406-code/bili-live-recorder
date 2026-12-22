@@ -8,6 +8,7 @@ from pathlib import Path, PureWindowsPath
 import re
 import secrets
 import socket
+import socketserver
 import threading
 import time
 import urllib.error
@@ -90,6 +91,13 @@ def qr_image(link, side):
     return image
 
 
+class DirectHTTPServer(ThreadingHTTPServer):
+    def server_bind(self):
+        # HTTPServer's reverse DNS lookup can block Windows startup for seconds.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 class Pairing:
     def __init__(self, ip, *, test_loopback=False):
         loop = test_loopback and ip == "127.0.0.1"
@@ -138,7 +146,7 @@ class Pairing:
                     outer.client = client
                 outer.close()
 
-        self.server = ThreadingHTTPServer((ip, 0), Handshake)
+        self.server = DirectHTTPServer((ip, 0), Handshake)
         self.address = f"{ip}:{self.server.server_port}"
         self.link = f"bili-connect://{self.address}?code={self.code}"
         threading.Thread(target=self.server.serve_forever, args=(.035,), daemon=True).start()
@@ -147,9 +155,10 @@ class Pairing:
         with self.lock:
             if self.closed.is_set():
                 return
+            # A completed pairing must not signal closed while TCP still accepts peers.
+            self.server.shutdown()
+            self.server.server_close()
             self.closed.set()
-        self.server.shutdown()
-        self.server.server_close()
 
 
 class _Direct(urllib.request.HTTPRedirectHandler):
@@ -180,7 +189,7 @@ def friendly_error(exc, transferring=False):
 
 def validate(files):
     names, ids = set(), set()
-    allowed = {"session":{".json"}, "xml":{".xml"}, "ass":{".ass"},
+    allowed = {"session":{".json"}, "xml":{".xml"}, "ass":{".ass"}, "recap":{".png"},
                "video":{".mp4",".flv"}, "clip":{".xml",".ass",".flv",".mp4"}}
     for f in files:
         name, group, uid = f["name"], f["group_key"], f["id"]
@@ -222,8 +231,48 @@ class Relay:
 
     def get(self, path, **headers):
         req = urllib.request.Request(self.url+path,headers={"Authorization":"Bearer "+self.token,**headers})
-        timeout = 600 if path.startswith("/hash/") else 4 if path in ("/ping","/disconnect") else 40
+        timeout = 600 if path.startswith("/hash/") else 4 if path in ("/ping","/disconnect","/status") or path.startswith("/thumb/") else 40
         return self.opener.open(req,timeout=timeout)
+
+    # Sync responses are private to the engine. Never forward this dictionary to the Hub.
+    def _post_json(self, path, data):
+        req = urllib.request.Request(self.url + path, data=json.dumps(data).encode(),
+            headers={"Authorization": "Bearer " + self.token, "Content-Type": "application/json"})
+        try:
+            with self.opener.open(req, timeout=30) as response:
+                return json.loads(response.read(8192))
+        except urllib.error.HTTPError as exc:
+            exc.close()
+            if exc.code == 409:
+                raise ValueError("上次同步尚未完成，请先在手机处理") from None
+            raise ValueError("请更新手机应用并使用全部录播共享模式") from None
+
+    def request_sync(self, want_rooms=True, want_cookie=False, computer_name=None):
+        from .sync_crypto import SyncRequest
+        request = SyncRequest(computer_name or socket.gethostname(), want_rooms, want_cookie)
+        self._post_json("/sync/request", request.body)
+        return request
+
+    def poll_sync(self, request):
+        if request.key is None or time.monotonic() >= request.deadline:
+            request.key = None
+            return {"state": "expired"}
+        try:
+            with self.get("/sync/bundle/" + request.id) as response:
+                if response.status == 202:
+                    return {"state": "pending"}
+                bundle = json.loads(response.read(2**20))
+        except urllib.error.HTTPError as exc:
+            exc.close()
+            if exc.code in (403, 404, 410):
+                request.key = None
+                return {"state": "denied" if exc.code == 403 else "expired"}
+            raise
+        return {"state": "approved", "payload": request.decrypt(self.token, bundle)}
+
+    def handoff(self, room_id):
+        result = self._post_json("/control/handoff", {"room_id": int(room_id)})
+        return {"ok": result.get("ok") is True, "stopped": result.get("stopped") is True}
 
     def disconnect(self):
         try:
@@ -232,8 +281,54 @@ class Relay:
         except (OSError,http.client.HTTPException):
             pass
 
+    def status(self):
+        try:
+            with self.get("/status") as response:
+                obj = json.loads(response.read(256 * 1024))
+                fields = ("app_version", "protocol_version", "storage_total_bytes", "storage_used_bytes",
+                          "storage_free_bytes", "recording_rooms", "configured_rooms_count", "has_cookie", "cookie_user", "full_library")
+                if "recording_rooms" in obj:
+                    obj["recording_rooms"] = [{k:r[k] for k in ("room_id","alias","title","live") if k in r}
+                        for r in obj["recording_rooms"] if isinstance(r,dict) and type(r.get("room_id")) is int]
+                if not isinstance(obj.get("cookie_user",""), str):
+                    obj.pop("cookie_user", None)
+                return {"device": self.device, **{k: obj[k] for k in fields if k in obj}}
+        except urllib.error.HTTPError as exc:
+            exc.close()
+            if exc.code != 404:
+                raise
+            return {"device": self.device, "protocol_version": 2, "recording_rooms": []}
+
+    def thumb(self, item_id):
+        if not re.fullmatch("[a-f0-9]{24}", item_id):
+            raise ValueError("无效素材编号")
+        try:
+            with self.get("/thumb/" + item_id) as response:
+                if response.status == 204:
+                    return None
+                mime = response.headers.get_content_type()
+                data = response.read(1024 * 1024 + 1)
+                if mime not in ("image/png", "image/jpeg") or len(data) > 1024 * 1024:
+                    return None
+                return data, mime
+        except urllib.error.HTTPError as exc:
+            exc.close()
+            if exc.code != 404:
+                raise
+            return None
+
     def manifest(self):
         try:
+            try:
+                with self.get("/index") as response:
+                    return validate(json.loads(response.read(16*1024*1024))["files"])
+            except urllib.error.HTTPError as exc:
+                exc.close()
+                if exc.code != 404:
+                    raise
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                # Some legacy servers return the XML payload for unknown routes.
+                pass
             with self.get("/library") as response:
                 return validate(json.loads(response.read(16*1024*1024))["files"])
         except Exception as exc:

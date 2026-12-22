@@ -238,6 +238,30 @@ class RecorderPollingIntegrationTest {
         }
     }
 
+    @Test fun handoffFinalizesOnlySelectedRoom() = runBlocking {
+        val store = store(RoomConfig(10,100,"One"),RoomConfig(20,200,"Two"))
+        val engine = engine(store, AtomicLong(10000)) { request ->
+            when (request.url.encodedPath) {
+                BATCH -> ok(JSONObject().put("100",status(10,100,1)).put("200",status(20,200,1)))
+                DIRECT -> ok(status(request.roomId(),request.roomId()*10L,1))
+                else -> errorResponse()
+            }
+        }
+        try {
+            assertTrue(engine.startEngine())
+            await { engine.snapshot.value.activeSessions.count { it.danmakuReady } == 2 }
+            assertFalse(engine.handoff(30))
+            assertTrue(engine.handoff(10))
+            assertFalse(engine.handoff(10))
+            assertEquals(listOf(20),engine.snapshot.value.activeSessions.map { it.roomId })
+            assertEquals(listOf(20),store.loadConfig().rooms.filter { it.enabled }.map { it.roomId })
+            val published = store.outputDir.listFiles()!!.single { it.extension == "xml" }
+            assertTrue(published.readText().trimEnd().endsWith("</i>"))
+        } finally {
+            engine.stopEngine()
+        }
+    }
+
     private fun store(vararg rooms: RoomConfig): ConfigStore = ConfigStore(temp.newFolder()).apply {
         saveConfig(AppConfig(rooms = rooms.toList(), pollIntervalSec = 5, autoStopAfterLive = false))
     }

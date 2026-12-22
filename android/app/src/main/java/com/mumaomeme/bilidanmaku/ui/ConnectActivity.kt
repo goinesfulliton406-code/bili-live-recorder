@@ -105,18 +105,12 @@ class ConnectActivity : AppCompatActivity(), TextureView.SurfaceTextureListener 
         if (!LanConnectService.active && savedInstanceState == null) {
             LanConnectService.status.value = ""
         }
-        var seenInitial = false
         lifecycleScope.launch {
             LanConnectService.status.collect { message ->
-                val wasSubmitting = submitting
                 submitting = false
-                if (seenInitial) {
-                    if (message.isNotBlank() && !active && message != "连接已断开" && wasSubmitting) {
-                        manual = true
-                    }
-                } else {
-                    seenInitial = true
-                }
+                // “正在连接” is emitted before the final result. Keep failures visible
+                // instead of immediately rescanning the same QR code.
+                if (!active && message.isNotBlank() && message != "连接已断开") manual = true
                 render()
                 if (message.startsWith("已连接") && Build.VERSION.SDK_INT >= 33 &&
                     checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
@@ -136,7 +130,7 @@ class ConnectActivity : AppCompatActivity(), TextureView.SurfaceTextureListener 
         findViewById<TextView>(R.id.shareScope).text = when {
             active -> "仅与可信电脑共享，离开本页后仍可传输。"
             single -> "请扫描可信电脑的二维码。仅共享本场及关联文件。"
-            else -> "电脑打开「连接手机」，扫描二维码。仅连接可信电脑，将共享全部录播与片段。"
+            else -> "电脑打开「连接手机」，扫描二维码。仅连接可信电脑，将共享全部录播与片段，允许电脑接力停录。同步配置需另行确认。"
         }
         val scan = !active && !manual
         findViewById<View>(R.id.scanFrame).isVisible = scan
