@@ -285,6 +285,17 @@ class Handler(BaseHTTPRequestHandler):
         if (self.headers.get("Host") != srv.origin[7:] or self.headers.get("Origin", srv.origin) != srv.origin
                 or self.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site")):
             return self.forbidden()
+        if self.command == "GET" and path in ("/favicon.ico", "/icon.png"):
+            ico = TOOL.parent / "pocket_clipper.ico"
+            if not ico.is_file():
+                return self.send(404)
+            if path == "/favicon.ico":
+                return self.send(200, ico.read_bytes(), "image/x-icon")
+            from PIL import Image
+            buf = BytesIO()
+            with Image.open(ico) as img:
+                img.convert("RGBA").save(buf, "PNG")
+            return self.send(200, buf.getvalue(), "image/png")
         if self.command == "GET" and path == "/" and valid(parse_qs(uri.query).get("token", [""])[0]):
             return self.send(303, headers={"Location": "/", "Set-Cookie":
                 f"{srv.cookie}={srv.token}; Path=/; HttpOnly; SameSite=Strict"})
